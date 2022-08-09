@@ -169,7 +169,7 @@ class AmariShop(commands.Cog):
 
     @commands.command()
     @commands.guild_only()
-    async def shop(self, ctx: commands.Context, rank: int):
+    async def testshop(self, ctx: commands.Context, rank: int):
         """Display the Amari Shop"""
         if rank not in [1,2,3,4,5,6,7,8,9,10]:
             e = discord.Embed(title="Amari Shop", description="Invalid rank. Must be one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10", color=discord.Color.red())
