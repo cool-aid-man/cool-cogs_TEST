@@ -35,7 +35,7 @@ class Userinfo(commands.Cog):
                 "streaming": 749221434039205909,
             },
             "badge_emojis": {
-                "staff": 848556248832016384,
+                "staff": 995009311120035870,
                 "early_supporter": 706198530837970998,
                 "hypesquad_balance": 706198531538550886,
                 "hypesquad_bravery": 706198532998299779,
