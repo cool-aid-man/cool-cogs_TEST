@@ -73,7 +73,7 @@ class Userinfo(commands.Cog):
             ),
         }
         self.badge_emojis = {
-            "staff": discord.utils.get(self.bot.emojis, id=config["badge_emojis"]["staff"]),
+            "staff": discord.utils.get(self.bot.emojis, id=797437713896701967["badge_emojis"]["staff"]),
             "early_supporter": discord.utils.get(
                 self.bot.emojis, id=config["badge_emojis"]["early_supporter"]
             ),
