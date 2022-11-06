@@ -230,4 +230,3 @@ class Timer(commands.Cog):
         )
 
         await ctx.send(embed=embed)
-a
