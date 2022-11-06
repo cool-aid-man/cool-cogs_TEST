@@ -106,7 +106,7 @@ class Timer(commands.Cog):
         """
         Manage Timers."""
 
-    @timer.command(name="start")
+    @timer.command(name="start", aliases=["s"])
     async def timer_start(
         self, ctx: commands.Context, time: TimeConverter, *, name: str = "New Timer!"
     ):
