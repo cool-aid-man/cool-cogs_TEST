@@ -5,11 +5,11 @@
 Welcome to Cool-Cogs's documentation!
 =====================================
 
-.. image:: https://i.imgur.com/dIOX12K.png
+.. image:: https://github.com/user-attachments/assets/959e03c7-4d2f-410b-8cbf-260fc85697f3
     :target: https://github.com/cool-aid-man/cool-cogs
     :alt: Cool-Cogs
 
-.. image:: https://discordapp.com/api/guilds/631306089366945821/widget.png?style=shield
+.. image:: https://img.shields.io/badge/chat-on%20discord-7289DA?logo=discord
     :target: https://discord.gg/e5N6vhW34H
     :alt: Discord Server
 
