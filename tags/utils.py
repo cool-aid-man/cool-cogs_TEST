@@ -57,7 +57,7 @@ async def validate_tagscriptengine(bot: Red, tse_version: str, *, reloaded: bool
         f"`{PIP} uninstall -y TagScript`",
         f"`{PIP} uninstall -y TagScriptEngine`",
         f"`{PIP} uninstall -y AdvancedTagScriptEngine`",
-        f"`{PIP} install AdvancedTagScriptEngine=={tse_version}`",
+        f"`{PIP} install AdvancedTagScript=={tse_version}`",
     ]
     commands = "\n".join(commands)
 

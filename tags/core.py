@@ -115,7 +115,7 @@ class Tags(
         text = [
             f"{pre_processed}{n}",
             f"Cog Version: **{self.__version__}**",
-            f"AdvancedTagScriptEngine Version: **{tse_version}**",
+            f"AdvancedTagScript Version: **{tse_version}**",
             f"Author: {humanize_list(self.__author__)}",
         ]
         return "\n".join(text)
