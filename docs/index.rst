@@ -7,11 +7,11 @@ Welcome to Phen-Cogs's documentation!
 =====================================
 
 .. image:: https://i.imgur.com/dIOX12K.png
-    :target: https://github.com/phenom4n4n/phen-cogs
+    :target: https://github.com/cool-aid-man/cool-cogs
     :alt: Phen-Cogs
 
 .. image:: https://discordapp.com/api/guilds/631306089366945821/widget.png?style=shield
-    :target: https://discord.gg/cGJ8JmX
+    :target: https://discord.gg/e5N6vhW34H
     :alt: Discord Server
 
 .. image:: https://img.shields.io/pypi/pyversions/Red-Discordbot
@@ -22,12 +22,8 @@ Welcome to Phen-Cogs's documentation!
     :target: https://github.com/Rapptz/discord.py
     :alt: discord.py
 
-.. image:: https://img.shields.io/badge/code%20style-black-000000.svg
-    :target: https://github.com/ambv/black
-    :alt: Code Style: Black
-
 .. image:: https://readthedocs.org/projects/phen-cogs/badge/?version=latest
-    :target: https://phen-cogs.readthedocs.io/en/latest/?badge=latest
+    :target: https://cool-cogs.readthedocs.io/en/latest/?badge=latest
     :alt: Documentation Status
 
 .. toctree::
