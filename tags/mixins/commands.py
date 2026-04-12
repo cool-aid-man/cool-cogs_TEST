@@ -2,7 +2,8 @@
 MIT License
 
 Copyright (c) 2020-2023 PhenoM4n4n
-Copyright (c) 2023-present japandotorg
+Copyright (c) 2023-2026 japandotorg
+Copyright (c) 2026-present cool-aid-man
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -55,7 +56,7 @@ from ..views import ConfirmationView
 
 TAG_RE: Pattern[str] = re.compile(r"(?i)(\[p\])?\btag'?s?\b")
 
-DOCS_URL: Final[str] = "https://cogs.melonbot.io/tags/"
+DOCS_URL: Final[str] = "https://cool-cogs.readthedocs.io/en/latest/"
 
 log: logging.Logger = logging.getLogger("red.seina.tags.commands")
 
@@ -234,7 +235,7 @@ class Commands(MixinMeta):
         Tag management with TagScript.
 
         These commands use TagScriptEngine.
-        Read the [TagScript documentation](https://cogs.melonbot.io/tags/) to learn how to use TagScript blocks.
+        Read the [TagScript documentation](https://cool-cogs.readthedocs.io/en/latest/) to learn how to use TagScript blocks.
         """
 
     @commands.mod_or_permissions(manage_guild=True)
@@ -249,7 +250,7 @@ class Commands(MixinMeta):
         """
         Add a tag with TagScript.
 
-        [Tag usage guide](https://cogs.melonbot.io/tags/blocks/)
+        [Tag usage guide](https://cool-cogs.readthedocs.io/en/latest/)
 
         **Example:**
         `[p]tag add lawsofmotion {embed(title):Newton's Laws of motion}
@@ -313,7 +314,7 @@ class Commands(MixinMeta):
         Edit a tag's TagScript.
 
         The passed tagscript will replace the tag's current tagscript.
-        View the [TagScript docs](https://cogs.melonbot.io/tags/) to find information on how to write valid tagscript.
+        View the [TagScript docs](https://cool-cogs.readthedocs.io/en/latest/) to find information on how to write valid tagscript.
 
         **Example:**
         `[p]tag edit rickroll Never gonna give you up!`
@@ -435,7 +436,7 @@ class Commands(MixinMeta):
         """
         Search the TagScript documentation for a block.
 
-        https://cogs.melonbot.io/tags/
+        https://cool-cogs.readthedocs.io/en/latest/
 
         **Example:**
         `[p]tag docs embed`
