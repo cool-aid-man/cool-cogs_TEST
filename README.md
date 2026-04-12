@@ -15,4 +15,7 @@
 Below is an updated list of all the cogs in this repository.
 
 <!-- COGS_START -->
+| ⚙️ Cog | 📝 Description | 🧑‍💻 Author | 📌 Version |
+|:---|:---|:---|:---|
+| **[Tags](./tags)** | Create and use tags. | inthedark.org, PhenoM4n4n, sravan, npc203 | `N/A` |
 <!-- COGS_END -->
