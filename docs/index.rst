@@ -1,14 +1,13 @@
-.. Phen-Cogs documentation master file, created by
-   sphinx-quickstart on Sat Jan  9 12:47:01 2021.
+.. Cool-Cogs documentation master file, created by sphinx-quickstart
    You can adapt this file completely to your liking, but it should at least
    contain the root `toctree` directive.
 
-Welcome to Phen-Cogs's documentation!
+Welcome to Cool-Cogs's documentation!
 =====================================
 
 .. image:: https://i.imgur.com/dIOX12K.png
     :target: https://github.com/cool-aid-man/cool-cogs
-    :alt: Phen-Cogs
+    :alt: Cool-Cogs
 
 .. image:: https://discordapp.com/api/guilds/631306089366945821/widget.png?style=shield
     :target: https://discord.gg/e5N6vhW34H
@@ -22,7 +21,7 @@ Welcome to Phen-Cogs's documentation!
     :target: https://github.com/Rapptz/discord.py
     :alt: discord.py
 
-.. image:: https://readthedocs.org/projects/phen-cogs/badge/?version=latest
+.. image:: https://readthedocs.org/projects/cool-cogs/badge/?version=latest
     :target: https://cool-cogs.readthedocs.io/en/latest/?badge=latest
     :alt: Documentation Status
 
