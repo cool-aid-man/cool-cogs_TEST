@@ -22,9 +22,9 @@ sys.path.insert(0, os.path.abspath(".."))
 
 # -- Project information -----------------------------------------------------
 
-project = "Phen-Cogs"
-copyright = "2021, PhenoM4n4n"
-author = "PhenoM4n4n"
+project = "Cool-Cogs"
+copyright = "2021, cool-aid-man"
+author = "PhenoM4n4n, Cool-aid"
 
 
 # -- General configuration ---------------------------------------------------
