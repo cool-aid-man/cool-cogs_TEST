@@ -64,7 +64,7 @@ def generate_readme():
     
     for cog in cogs:
         # Link to the folder
-        cog_link = f"**[{cog['name']}](https://github.com/cool-aid-man/cool-cogs/tree/main/{cog['folder']})**"
+        cog_link = f"**[{cog['name']}](./{cog['folder']})**"
         desc = cog['description'].replace('\n', ' ')
         
         # Format version with backticks
