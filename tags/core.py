@@ -49,7 +49,7 @@ from .mixins import Commands, OwnerCommands, Processor
 from .objects import Tag
 from .utils import RequesterType
 
-log: logging.Logger = logging.getLogger("red.seina.tags")
+log: logging.Logger = logging.getLogger("red.coolaid.tags")
 
 TAGSCRIPT_LIMIT: Final[int] = 10_000
 
@@ -69,7 +69,7 @@ class Tags(
     """
 
     __version__: Final[str] = "2.7.11"
-    __author__: Final[List[str]] = ["inthedark.org", "PhenoM4n4n", "sravan", "npc203"]
+    __author__: Final[List[str]] = ["Cool aid", "inthedark.org", "PhenoM4n4n", "sravan", "npc203"]
 
     def __init__(self, bot: Red) -> None:
         self.bot: Red = bot

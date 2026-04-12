@@ -46,7 +46,7 @@ from ..objects import Tag
 from ..utils import menu
 from ..views import ConfirmationView
 
-log = logging.getLogger("red.seina.tags.owner")
+log = logging.getLogger("red.coolaid.tags.owner")
 
 START_CODE_BLOCK_RE: Pattern[str] = re.compile(r"^((```[\w.+\-]+\n+(?!```))|(```\n*))")
 

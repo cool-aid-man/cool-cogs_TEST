@@ -40,7 +40,7 @@ from ..blocks import AllowedMentionsBlock, DeleteBlock, ReactBlock, ReplyBlock, 
 from ..errors import BlacklistCheckFailure, RequireCheckFailure, WhitelistCheckFailure
 from ..objects import ReplyContext, SilentContext, Tag
 
-log = logging.getLogger("red.seina.tags.processor")
+log = logging.getLogger("red.coolaid.tags.processor")
 
 
 class Processor(MixinMeta):

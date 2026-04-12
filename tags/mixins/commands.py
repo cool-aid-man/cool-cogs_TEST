@@ -58,7 +58,7 @@ TAG_RE: Pattern[str] = re.compile(r"(?i)(\[p\])?\btag'?s?\b")
 
 DOCS_URL: Final[str] = "https://cool-cogs.readthedocs.io/en/latest/"
 
-log: logging.Logger = logging.getLogger("red.seina.tags.commands")
+log: logging.Logger = logging.getLogger("red.coolaid.tags.commands")
 
 
 def _sub(match: re.Match) -> str:
