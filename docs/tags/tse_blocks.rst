@@ -46,12 +46,6 @@ Break Block
 
 .. autoclass:: TagScriptEngine.BreakBlock
 
-^^^^^^^^^^^^^^^^^^^^^
-AllowedMentions Block
-^^^^^^^^^^^^^^^^^^^^^
-
-.. autoclass:: TagScriptEngine.AllowedMentionsBlock
-
 ^^^^^^^^^
 All Block
 ^^^^^^^^^
