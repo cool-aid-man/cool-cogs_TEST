@@ -76,6 +76,7 @@ class Processor(MixinMeta):
             tse.FiftyFiftyBlock(),
             tse.ShortCutRedirectBlock("args"),
             tse.LooseVariableGetterBlock(),
+            tse.StrictVariableGetterBlock(),
             tse.SubstringBlock(),
             tse.EmbedBlock(),
             tse.ReplaceBlock(),
@@ -87,6 +88,10 @@ class Processor(MixinMeta):
             tse.OverrideBlock(),
             tse.RedirectBlock(),
             tse.CooldownBlock(),
+            tse.UpperBlock(),
+            tse.LowerBlock(),
+            tse.CountBlock(),
+            tse.LengthBlock(),
         ]
         tag_blocks: List[tse.Block] = [
             AllowedMentionsBlock(),

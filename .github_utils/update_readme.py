@@ -4,8 +4,8 @@ import re
 
 def get_version(folder_path):
     """Scans for __version__ in python files within a cog directory."""
-    # Allow indentation (for class attributes) with \s* at the start
-    version_pattern = re.compile(r'^\s*__version__\s*=\s*[\'"]([^\'"]+)[\'"]', re.MULTILINE)
+    # Allow indentation (for class attributes) and optional type annotations (e.g., __version__: Final[str] = "x.x.x")
+    version_pattern = re.compile(r'^\s*__version__\s*(?::\s*[^=]*)?\s*=\s*[\'"]([^\'"]+)[\'"]', re.MULTILINE)
     
     for root, _, files in os.walk(folder_path):
         for file in files:
