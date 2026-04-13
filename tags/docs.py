@@ -55,4 +55,8 @@ BLOCKS: Dict[str, str] = {
     "command": "https://cool-cogs-test.readthedocs.io/en/latest/tags/parsing_blocks.html#command-block",
     "override": "https://cool-cogs-test.readthedocs.io/en/latest/tags/parsing_blocks.html#override-block",
     "allowedmentions": "https://cool-cogs-test.readthedocs.io/en/latest/tags/parsing_blocks.html#allowedmentions-block",
+    "upper": "https://cool-cogs-test.readthedocs.io/en/latest/tags/tse_blocks.html#upper-block",
+    "lower": "https://cool-cogs-test.readthedocs.io/en/latest/tags/tse_blocks.html#lower-block",
+    "count": "https://cool-cogs-test.readthedocs.io/en/latest/tags/tse_blocks.html#count-block",
+    "length": "https://cool-cogs-test.readthedocs.io/en/latest/tags/tse_blocks.html#length-block",
 }

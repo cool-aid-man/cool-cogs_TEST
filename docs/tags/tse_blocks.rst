@@ -101,3 +101,36 @@ Substring Block
 ^^^^^^^^^^^^^^^
 
 .. autoclass:: TagScriptEngine.SubstringBlock
+
+-----------------
+Case Blocks
+-----------------
+
+^^^^^^^^^^^
+Upper Block
+^^^^^^^^^^^
+
+.. autoclass:: TagScriptEngine.UpperBlock
+
+^^^^^^^^^^^
+Lower Block
+^^^^^^^^^^^
+
+.. autoclass:: TagScriptEngine.LowerBlock
+
+-----------------
+Counting Blocks
+-----------------
+
+^^^^^^^^^^^
+Count Block
+^^^^^^^^^^^
+
+.. autoclass:: TagScriptEngine.CountBlock
+
+^^^^^^^^^^^^
+Length Block
+^^^^^^^^^^^^
+
+.. autoclass:: TagScriptEngine.LengthBlock
+
