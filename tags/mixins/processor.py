@@ -92,7 +92,6 @@ class Processor(MixinMeta):
             tse.LowerBlock(),
             tse.CountBlock(),
             tse.LengthBlock(),
-            tse.CommentBlock(),
         ]
         tag_blocks: List[tse.Block] = [
             AllowedMentionsBlock(),

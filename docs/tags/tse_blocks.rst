@@ -102,12 +102,6 @@ Substring Block
 
 .. autoclass:: TagScriptEngine.SubstringBlock
 
-^^^^^^^^^^^^^
-Comment Block
-^^^^^^^^^^^^^
-
-.. autoclass:: TagScriptEngine.CommentBlock
-
 -----------------
 Case Blocks
 -----------------
