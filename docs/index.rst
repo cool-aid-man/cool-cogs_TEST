@@ -5,7 +5,7 @@
 Welcome to Cool-Cogs's documentation!
 =====================================
 
-.. image:: https://github.com/user-attachments/assets/959e03c7-4d2f-410b-8cbf-260fc85697f3
+.. image:: https://github.com/user-attachments/assets/2458fb61-19ff-4b3c-a1fa-7559c069bcd1
     :target: https://github.com/cool-aid-man/cool-cogs
     :alt: Cool-Cogs
 
