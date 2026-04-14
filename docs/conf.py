@@ -64,7 +64,7 @@ html_theme = "sphinx_rtd_theme"
 html_static_path = ["_static"]
 
 intersphinx_mapping = {
-    "tse": ("https://tagscript--6.org.readthedocs.build/en/6/", None),
+    "tse": ("https://advancedtagscript.readthedocs.io/en/latest/", None),
     # "tse": ("https://tagscript.readthedocs.io/en/latest/", None),
 }
 
