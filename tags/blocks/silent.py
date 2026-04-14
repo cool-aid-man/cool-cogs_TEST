@@ -43,7 +43,7 @@ class SilentBlock(Block):
 
     **Parameter:** ``bool`` (optional, defaults to ``true``)
 
-    .. tagscript::
+    **Example:** ::
 
         {silent}
         {c:ping}
