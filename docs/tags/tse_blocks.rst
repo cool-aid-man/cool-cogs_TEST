@@ -86,6 +86,12 @@ URLEncode Block
 
 .. autoclass:: TagScriptEngine.URLEncodeBlock
 
+^^^^^^^^^^
+Join Block
+^^^^^^^^^^
+
+.. autoclass:: TagScriptEngine.JoinBlock
+
 --------------------
 Miscellaneous Blocks
 --------------------
@@ -101,12 +107,6 @@ Substring Block
 ^^^^^^^^^^^^^^^
 
 .. autoclass:: TagScriptEngine.SubstringBlock
-
-^^^^^^^^^^^^^
-Comment Block
-^^^^^^^^^^^^^
-
-.. autoclass:: TagScriptEngine.CommentBlock
 
 -----------------
 Case Blocks
