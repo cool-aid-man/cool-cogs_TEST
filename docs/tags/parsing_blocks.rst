@@ -90,3 +90,9 @@ Reply Block
 ^^^^^^^^^^^
 
 .. autoclass:: tags.blocks.ReplyBlock
+
+^^^^^^^^^^^^^^^^^^^^^^
+Allowed Mentions Block
+^^^^^^^^^^^^^^^^^^^^^^
+
+.. autoclass:: tags.blocks.AllowedMentionsBlock
