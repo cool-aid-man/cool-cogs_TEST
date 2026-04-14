@@ -5,4 +5,4 @@ Red-DiscordBot
 Sphinx
 sphinx_rtd_theme
 tabulate
-AdvancedTagScript
+AdvancedTagScript @ git+https://github.com/cool-aid-man/TagScriptEngine_Test.git@main
