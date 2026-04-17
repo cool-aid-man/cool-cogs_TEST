@@ -10,25 +10,25 @@ Core Blocks
 Assignment Block
 ^^^^^^^^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.AssignmentBlock
+.. autoclass:: TagScriptEngine.block.AssignmentBlock
 
 ^^^^^^^^^^^^
 Random Block
 ^^^^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.RandomBlock
+.. autoclass:: TagScriptEngine.block.RandomBlock
 
 ^^^^^^^^^^
 Math Block
 ^^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.MathBlock
+.. autoclass:: TagScriptEngine.block.MathBlock
 
 ^^^^^^^^^^^
 Range Block
 ^^^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.RangeBlock
+.. autoclass:: TagScriptEngine.block.RangeBlock
 
 --------------
 Control Blocks
@@ -38,37 +38,37 @@ Control Blocks
 If Block
 ^^^^^^^^
 
-.. autoclass:: TagScriptEngine.IfBlock
+.. autoclass:: TagScriptEngine.block.IfBlock
 
 ^^^^^^^^^^^
 Break Block
 ^^^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.BreakBlock
+.. autoclass:: TagScriptEngine.block.BreakBlock
 
 ^^^^^^^^^
 All Block
 ^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.AllBlock
+.. autoclass:: TagScriptEngine.block.AllBlock
 
 ^^^^^^^^^
 Any Block
 ^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.AnyBlock
+.. autoclass:: TagScriptEngine.block.AnyBlock
 
 ^^^^^^^^^^^^^^^^^
 Fifty-fifty Block
 ^^^^^^^^^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.FiftyFiftyBlock
+.. autoclass:: TagScriptEngine.block.FiftyFiftyBlock
 
 ^^^^^^^^^^
 Stop Block
 ^^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.StopBlock
+.. autoclass:: TagScriptEngine.block.StopBlock
 
 -------------
 String Blocks
@@ -78,19 +78,19 @@ String Blocks
 Replace Block
 ^^^^^^^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.ReplaceBlock
+.. autoclass:: TagScriptEngine.block.ReplaceBlock
 
 ^^^^^^^^^^^^^^^
 URLEncode Block
 ^^^^^^^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.URLEncodeBlock
+.. autoclass:: TagScriptEngine.block.URLEncodeBlock
 
 ^^^^^^^^^^
 Join Block
 ^^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.JoinBlock
+.. autoclass:: TagScriptEngine.block.JoinBlock
 
 -------------
 Search Blocks
@@ -177,13 +177,13 @@ Miscellaneous Blocks
 Strftime Block
 ^^^^^^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.StrfBlock
+.. autoclass:: TagScriptEngine.block.StrfBlock
 
 ^^^^^^^^^^^^^^^
 Substring Block
 ^^^^^^^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.SubstringBlock
+.. autoclass:: TagScriptEngine.block.SubstringBlock
 
 -----------------
 Case Blocks
@@ -193,13 +193,13 @@ Case Blocks
 Upper Block
 ^^^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.UpperBlock
+.. autoclass:: TagScriptEngine.block.UpperBlock
 
 ^^^^^^^^^^^
 Lower Block
 ^^^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.LowerBlock
+.. autoclass:: TagScriptEngine.block.LowerBlock
 
 -----------------
 Counting Blocks
@@ -209,13 +209,13 @@ Counting Blocks
 Count Block
 ^^^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.CountBlock
+.. autoclass:: TagScriptEngine.block.CountBlock
 
 ^^^^^^^^^^^^
 Length Block
 ^^^^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.LengthBlock
+.. autoclass:: TagScriptEngine.block.LengthBlock
 
 -----------
 List Blocks
@@ -225,20 +225,20 @@ List Blocks
 List Block
 ^^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.ListBlock
+.. autoclass:: TagScriptEngine.block.ListBlock
 
 ^^^^^^^^^^^
 Cycle Block
 ^^^^^^^^^^^
 
-.. autoclass:: TagScriptEngine.CycleBlock
+.. autoclass:: TagScriptEngine.block.CycleBlock
 
 -----------------
 Ordinal Block
 -----------------
 
-^^^^^^^^^^^^^
-Ordinal Block
-^^^^^^^^^^^^^
+^^^^^^^
+Ordinal
+^^^^^^^
 
-.. autoclass:: TagScriptEngine.OrdinalBlock
+.. autoclass:: TagScriptEngine.block.OrdinalBlock

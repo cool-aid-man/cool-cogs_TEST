@@ -69,3 +69,5 @@ intersphinx_mapping = {
 }
 
 default_role = "any"
+
+autodoc_mock_imports = ["discord", "redbot", "redbot.core"]
