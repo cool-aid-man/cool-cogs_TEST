@@ -33,7 +33,9 @@ class DeleteBlock(Block):
     """
     Delete blocks will delete the invocation message if the given parameter is true. If there is no parameter i.e. ``{delete}`` it will default to true.
 
-    **Usage:** ``{delete([bool])``
+    **Usage:** ``{delete([bool])``, ``{del([bool])}``
+
+    **Aliases:** ``delete``, ``del``
 
     **Payload:** None
 
@@ -43,11 +45,12 @@ class DeleteBlock(Block):
 
         {delete}
         {delete({args(1)}==delete)}
+        {del}
     """
 
     def will_accept(self, ctx: Context) -> bool:
         dec = ctx.verb.declaration.lower()
-        return dec == "delete"
+        return dec in ("delete", "del")
 
     def process(self, ctx: Context) -> Optional[str]:
         if "delete" in ctx.response.actions.keys():
