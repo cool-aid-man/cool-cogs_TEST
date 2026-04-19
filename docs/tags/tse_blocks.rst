@@ -135,51 +135,51 @@ In Block
 Contains Block
 ^^^^^^^^^^^^^^
 
-The ``contains`` block strictly checks if the parameter is in the payload,
-split by whitespace. This performs **exact** matching on whitespace-split words.
-For example, ``food`` will **not** match ``food.`` (with trailing punctuation).
+    The ``contains`` block strictly checks if the parameter is in the payload,
+    split by whitespace. This performs **exact** matching on whitespace-split words.
+    For example, ``food`` will **not** match ``food.`` (with trailing punctuation).
 
-**Usage:** ``{contains(<string>):<payload>}``
+    **Usage:** ``{contains(<string>):<payload>}``
 
-**Aliases:** ``None``
+    **Aliases:** ``None``
 
-**Payload:** payload
+    **Payload:** payload
 
-**Parameter:** string
+    **Parameter:** string
 
-**Examples:** ::
+    **Examples:** ::
 
-    {contains(mute):How does it feel to be muted?}
-    # false
-    {contains(muted?):How does it feel to be muted?}
-    # true
+        {contains(mute):How does it feel to be muted?}
+        # false
+        {contains(muted?):How does it feel to be muted?}
+        # true
 
 ^^^^^^^^^^^
 Index Block
 ^^^^^^^^^^^
 
-The ``index`` block finds the location/index of the parameter in the payload,
-split by whitespace. If the parameter string is not found, it returns ``-1``.
-This performs **exact** matching on whitespace-split words.
+    The ``index`` block finds the location/index of the parameter in the payload,
+    split by whitespace. If the parameter string is not found, it returns ``-1``.
+    This performs **exact** matching on whitespace-split words.
 
-**Usage:** ``{index(<string>):<payload>}``
+    **Usage:** ``{index(<string>):<payload>}``
 
-**Aliases:** ``None``
+    **Aliases:** ``None``
 
-**Payload:** payload
+    **Payload:** payload
 
-**Parameter:** string
+    **Parameter:** string
 
-**Examples:** ::
+    **Examples:** ::
 
-    {index(food):I love to eat food. everyone does.}
-    # -1 # because of the period. "food" != "food."
-    {index(food):I love to eat food everyone does}
-    # 4 # because "food" is the 4th word in the payload
-    {index(love):I love to eat food}
-    # 1 # because "love" is the 2nd word in the payload
-    {index(pie):I love to eat food}
-    # -1 # because "pie" is not in the payload
+        {index(food):I love to eat food. everyone does.}
+        # -1 # because of the period. "food" != "food."
+        {index(food):I love to eat food everyone does}
+        # 4 # because "food" is the 4th word in the payload
+        {index(love):I love to eat food}
+        # 1 # because "love" is the 2nd word in the payload
+        {index(pie):I love to eat food}
+        # -1 # because "pie" is not in the payload
 
 --------------------
 Miscellaneous Blocks
