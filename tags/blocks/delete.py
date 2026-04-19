@@ -33,7 +33,7 @@ class DeleteBlock(Block):
     """
     Delete blocks will delete the invocation message if the given parameter is true. If there is no parameter i.e. ``{delete}`` it will default to true.
 
-    **Usage:** ``{delete([bool])``, ``{del([bool])}``
+    **Usage:** ``{delete([bool])``
 
     **Aliases:** ``delete``, ``del``
 
