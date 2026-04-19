@@ -115,13 +115,9 @@ In Block
 The ``in`` block checks if the parameter string is anywhere in the payload as a substring.
 
 **Usage:** ``{in(<string>):<payload>}``
-
 **Aliases:** ``None``
-
 **Payload:** payload
-
 **Parameter:** string
-
 **Examples:** ::
 
     {in(apple pie):banana pie apple pie and other pie}
