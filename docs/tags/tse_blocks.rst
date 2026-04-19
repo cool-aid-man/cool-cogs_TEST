@@ -12,6 +12,18 @@ Assignment Block
 
 .. autoclass:: TagScriptEngine.AssignmentBlock
 
+^^^^^^^^^^^
+Cycle Block
+^^^^^^^^^^^
+
+.. autoclass:: TagScriptEngine.CycleBlock
+
+^^^^^^^^^^
+List Block
+^^^^^^^^^^
+
+.. autoclass:: TagScriptEngine.ListBlock
+
 ^^^^^^^^^^^^
 Random Block
 ^^^^^^^^^^^^
@@ -74,6 +86,12 @@ Stop Block
 String Blocks
 -------------
 
+^^^^^^^^^^
+Join Block
+^^^^^^^^^^
+
+.. autoclass:: TagScriptEngine.JoinBlock
+
 ^^^^^^^^^^^^^^^
 Replace Block
 ^^^^^^^^^^^^^^^
@@ -86,12 +104,6 @@ URLEncode Block
 
 .. autoclass:: TagScriptEngine.URLEncodeBlock
 
-^^^^^^^^^^
-Join Block
-^^^^^^^^^^
-
-.. autoclass:: TagScriptEngine.JoinBlock
-
 -------------
 Search Blocks
 -------------
@@ -99,6 +111,12 @@ Search Blocks
 --------------------
 Miscellaneous Blocks
 --------------------
+
+^^^^^^^^^^^^^
+Ordinal Block
+^^^^^^^^^^^^^
+
+.. autoclass:: TagScriptEngine.OrdinalBlock
 
 ^^^^^^^^^^^^^^
 Strftime Block
@@ -143,29 +161,3 @@ Length Block
 ^^^^^^^^^^^^
 
 .. autoclass:: TagScriptEngine.LengthBlock
-
------------
-List Blocks
------------
-
-^^^^^^^^^^
-List Block
-^^^^^^^^^^
-
-.. autoclass:: TagScriptEngine.ListBlock
-
-^^^^^^^^^^^
-Cycle Block
-^^^^^^^^^^^
-
-.. autoclass:: TagScriptEngine.CycleBlock
-
------------------
-Ordinal Block
------------------
-
-^^^^^^^^^^^^^
-Ordinal Block
-^^^^^^^^^^^^^
-
-.. autoclass:: TagScriptEngine.OrdinalBlock
