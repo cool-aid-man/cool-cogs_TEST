@@ -112,24 +112,24 @@ Search Blocks
 In Block
 ^^^^^^^^
 
-The ``in`` block checks if the parameter string is anywhere in the payload as a substring.
+    The ``in`` block checks if the parameter string is anywhere in the payload as a substring.
 
-**Usage:** ``{in(<string>):<payload>}``
+    **Usage:** ``{in(<string>):<payload>}``
 
-**Aliases:** ``None``
+    **Aliases:** ``None``
 
-**Payload:** payload
+    **Payload:** payload
 
-**Parameter:** string
+    **Parameter:** string
 
-**Examples:** ::
+    **Examples:** ::
 
-    {in(apple pie):banana pie apple pie and other pie}
-    # true
-    {in(mute):How does it feel to be muted?}
-    # true
-    {in(a):How does it feel to be muted?}
-    # false
+        {in(apple pie):banana pie apple pie and other pie}
+        # true
+        {in(mute):How does it feel to be muted?}
+        # true
+        {in(a):How does it feel to be muted?}
+        # false
 
 ^^^^^^^^^^^^^^
 Contains Block
