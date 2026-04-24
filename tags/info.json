@@ -13,7 +13,7 @@
     ],
     "required_cogs": {},
     "requirements": [
-        "AdvancedTagScript",
+        "AdvancedTagScript==3.2.5",
         "tabulate",
         "rapidfuzz",
         "wtforms",
