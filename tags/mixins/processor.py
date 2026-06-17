@@ -27,12 +27,14 @@ SOFTWARE.
 import asyncio
 import contextlib
 import logging
+import re
 from copy import copy
 from typing import Any, Coroutine, Dict, List, Optional, Type, Union
 
 import discord
 import TagScriptEngine as tse
 from redbot.core import commands
+from redbot.core.utils.chat_formatting import text_to_file
 from redbot.core.utils.menus import start_adding_reactions
 
 from ..abc import MixinMeta
@@ -51,6 +53,12 @@ log = logging.getLogger("red.coolaid.tags.processor")
 
 
 class Processor(MixinMeta):
+    # Matches {author(roleids)} / {author.roleids} and the user/target/member
+    # aliases, so the roleids-only .txt overflow can be scoped precisely.
+    ROLEIDS_RE = re.compile(
+        r"\{(?:author|user|target|member)\s*[.(]\s*roleids", re.IGNORECASE
+    )
+
     def __init__(self) -> None:
         self.role_converter: commands.RoleConverter = commands.RoleConverter()
         self.channel_converter: commands.TextChannelConverter = commands.TextChannelConverter()
@@ -186,7 +194,18 @@ class Processor(MixinMeta):
         self.bot.dispatch("commandstats_action_v2", f"{dispatch_prefix}:{tag}", ctx.guild)
         to_gather = []
         command_messages = []
-        content = output.body[:2000] if output.body else None
+        content = output.body if output.body else None
+        # Output longer than Discord's limit is normally truncated. The sole
+        # exception is {author(roleids)} (and its user/target/member aliases):
+        # role-heavy members can blow past 2000 chars, so the full list is sent
+        # as a .txt attachment instead of being cut off. Everything else keeps
+        # the original truncation behaviour.
+        send_as_file = False
+        if content and len(content) > 2000:
+            if self.ROLEIDS_RE.search(tag.tagscript):
+                send_as_file = True
+            else:
+                content = content[:2000]
         actions = output.actions
 
         if actions:
@@ -215,7 +234,7 @@ class Processor(MixinMeta):
                     command_messages.append(new)
 
         # this is going to become an asynchronous swamp
-        msg = await self.send_tag_response(ctx, actions, content)
+        msg = await self.send_tag_response(ctx, actions, content, as_file=send_as_file)
         if msg and (react := actions.get("react")):
             to_gather.append(self.react_to_list(ctx, msg, react))
         if command_messages:
@@ -239,6 +258,8 @@ class Processor(MixinMeta):
         ctx: commands.Context,
         actions: Dict[str, Any],
         content: Optional[str] = None,
+        *,
+        as_file: bool = False,
         **kwargs: Any,
     ) -> Optional[discord.Message]:
         destination = ctx.channel
@@ -294,6 +315,14 @@ class Processor(MixinMeta):
         if replying:
             ref = ctx.message.to_reference(fail_if_not_exists=False)
             kwargs["reference"] = ref
+
+        # Only set for {author(roleids)} overflow: send the full list as a .txt
+        # attachment instead of truncating it. Any embed/reply still applies.
+        if content and as_file:
+            kwargs.setdefault("files", []).append(
+                text_to_file(content, filename="roleids.txt")
+            )
+            content = None
 
         return await self.send_quietly(destination, content, **kwargs)
 
