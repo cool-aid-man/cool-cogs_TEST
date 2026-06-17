@@ -36,7 +36,14 @@ from redbot.core import commands
 from redbot.core.utils.menus import start_adding_reactions
 
 from ..abc import MixinMeta
-from ..blocks import AllowedMentionsBlock, DeleteBlock, ReactBlock, ReplyBlock, SilentBlock
+from ..blocks import (
+    AllowedMentionsBlock,
+    ComponentBlock,
+    DeleteBlock,
+    ReactBlock,
+    ReplyBlock,
+    SilentBlock,
+)
 from ..errors import BlacklistCheckFailure, RequireCheckFailure, WhitelistCheckFailure
 from ..objects import ReplyContext, SilentContext, Tag
 
@@ -99,6 +106,7 @@ class Processor(MixinMeta):
         ]
         tag_blocks: List[tse.Block] = [
             AllowedMentionsBlock(),
+            ComponentBlock(),
             DeleteBlock(),
             SilentBlock(),
             ReplyBlock(),
@@ -235,6 +243,7 @@ class Processor(MixinMeta):
     ) -> Optional[discord.Message]:
         destination = ctx.channel
         embed = actions.get("embed")
+        components_v2 = actions.get("components_v2")
         replying = False
 
         if reply := actions.get("reply"):
@@ -255,10 +264,17 @@ class Processor(MixinMeta):
                     if chan.permissions_for(ctx.me).send_messages:
                         destination = chan
 
-        if not (content or embed is not None):
+        if not (content or embed is not None or components_v2):
             return
 
-        kwargs["embed"] = embed
+        if components_v2:
+            # A Components V2 message cannot carry content or embeds, so the
+            # layout takes over: plain output is folded in as the first text
+            # block and the embed (if any) is dropped.
+            kwargs["view"] = self.build_components_v2_view(components_v2, content)
+            content = None
+        else:
+            kwargs["embed"] = embed
 
         if allowed_mentions := actions.get("allowed_mentions"):
             if isinstance(ctx.author, discord.Member):
@@ -280,6 +296,55 @@ class Processor(MixinMeta):
             kwargs["reference"] = ref
 
         return await self.send_quietly(destination, content, **kwargs)
+
+    @staticmethod
+    def build_components_v2_view(
+        layout: Dict[str, Any], leading_content: Optional[str] = None
+    ) -> discord.ui.LayoutView:
+        items: List[Dict[str, Any]] = []
+        if leading_content:
+            items.append({"type": "text", "content": leading_content})
+        items.extend(layout["items"])
+
+        children: List[discord.ui.Item] = []
+        for item in items:
+            kind = item["type"]
+            if kind == "text":
+                children.append(discord.ui.TextDisplay(item["content"]))
+            elif kind == "section":
+                text = item.get("content") or "​"
+                children.append(
+                    discord.ui.Section(
+                        text, accessory=discord.ui.Thumbnail(item["thumbnail"])
+                    )
+                )
+            elif kind == "separator":
+                spacing = (
+                    discord.SeparatorSpacing.large
+                    if item["large"]
+                    else discord.SeparatorSpacing.small
+                )
+                children.append(
+                    discord.ui.Separator(visible=item["visible"], spacing=spacing)
+                )
+            elif kind == "gallery":
+                children.append(
+                    discord.ui.MediaGallery(
+                        *[discord.MediaGalleryItem(url) for url in item["urls"]]
+                    )
+                )
+
+        if not children:
+            children.append(discord.ui.TextDisplay("​"))
+
+        view = discord.ui.LayoutView(timeout=None)
+        accent = layout.get("accent_color")
+        if accent is not None:
+            view.add_item(discord.ui.Container(*children, accent_colour=accent))
+        else:
+            for child in children:
+                view.add_item(child)
+        return view
 
     async def process_commands(
         self, messages: List[discord.Message], silent: bool, reply: bool, overrides: Dict[Any, Any]
