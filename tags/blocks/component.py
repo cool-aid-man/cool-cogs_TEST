@@ -32,6 +32,14 @@ from TagScriptEngine import Block, Context, helper_split
 # IS_COMPONENTS_V2 flag is set on the message).
 TEXT_LIMIT: int = 4000
 
+# Discord allows at most 40 total components per message (nested components
+# count toward this). One slot is reserved for the plain-output text block
+# that may be folded in at send time.
+MAX_COMPONENTS: int = 40
+
+# A single media gallery holds at most 10 items.
+MAX_MEDIA_ITEMS: int = 10
+
 # Separator spacing keywords -> (visible, large)
 SEPARATOR_KEYWORDS: Dict[str, Tuple[bool, bool]] = {
     "": (True, False),
@@ -146,6 +154,25 @@ class ComponentBlock(Block):
                 total += len(item["content"])
         return total
 
+    @staticmethod
+    def _component_count(layout: Dict[str, Any]) -> int:
+        # Mirrors how the layout renders into discord components so the
+        # 40-component cap can be enforced before the message is built.
+        count = 1 if layout["framed"] else 0  # the wrapping container
+        for item in layout["items"]:
+            kind = item["type"]
+            if kind == "section":
+                count += 2  # section + its thumbnail accessory
+            elif kind == "gallery":
+                count += 1 + len(item["urls"])  # gallery + each media item
+            else:
+                count += 1  # text or separator
+        return count
+
+    def _at_component_limit(self, layout: Dict[str, Any], adding: int = 1) -> bool:
+        # Reserve one slot for the plain-output text block folded in at send.
+        return self._component_count(layout) + adding > MAX_COMPONENTS - 1
+
     def process(self, ctx: Context) -> Optional[str]:
         attribute = (ctx.verb.parameter or "").lower()
         payload = ctx.verb.payload
@@ -156,6 +183,8 @@ class ComponentBlock(Block):
                 return None
             if self._total_text(layout) + len(payload) > TEXT_LIMIT:
                 return f"`MAX COMPONENT TEXT LENGTH REACHED ({TEXT_LIMIT})`"
+            if self._at_component_limit(layout):
+                return f"`MAX COMPONENT COUNT REACHED ({MAX_COMPONENTS})`"
             layout["items"].append({"type": "text", "content": payload})
             return ""
 
@@ -180,6 +209,8 @@ class ComponentBlock(Block):
             return ""
 
         if attribute == "separator":
+            if self._at_component_limit(layout):
+                return f"`MAX COMPONENT COUNT REACHED ({MAX_COMPONENTS})`"
             keyword = (payload or "").strip().lower()
             visible, large = SEPARATOR_KEYWORDS.get(keyword, (True, False))
             layout["items"].append(
@@ -197,6 +228,9 @@ class ComponentBlock(Block):
                     item["thumbnail"] = payload
                     break
             else:
+                # A fresh section costs two components (section + thumbnail).
+                if self._at_component_limit(layout, adding=2):
+                    return f"`MAX COMPONENT COUNT REACHED ({MAX_COMPONENTS})`"
                 layout["items"].append(
                     {"type": "section", "content": "", "thumbnail": payload}
                 )
@@ -205,20 +239,27 @@ class ComponentBlock(Block):
         if attribute == "image":
             if not payload:
                 return None
+            # Delimiters: ;; takes priority (same as embed fields); when ;; is
+            # present, | and ~ are not used. Otherwise split on | or ~.
             split = helper_split(payload, double_semicolon=True)
             raw = split if split is not None else [payload]
             urls = [url.strip() for url in raw if url.strip()]
             if not urls:
                 return None
-            for item in layout["items"]:
-                if item["type"] == "gallery":
-                    gallery = item
-                    break
+            # Only coalesce into the previous gallery when it is the most recent
+            # item, so images keep document order relative to other blocks.
+            items = layout["items"]
+            if items and items[-1]["type"] == "gallery":
+                gallery = items[-1]
             else:
+                if self._at_component_limit(layout):
+                    return f"`MAX COMPONENT COUNT REACHED ({MAX_COMPONENTS})`"
                 gallery = {"type": "gallery", "urls": []}
-                layout["items"].append(gallery)
+                items.append(gallery)
             for url in urls:
-                if len(gallery["urls"]) >= 10:
+                if len(gallery["urls"]) >= MAX_MEDIA_ITEMS:
+                    break
+                if self._at_component_limit(layout):
                     break
                 gallery["urls"].append(url)
             return ""

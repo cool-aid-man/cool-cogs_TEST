@@ -292,7 +292,15 @@ class Processor(MixinMeta):
             # A Components V2 message cannot carry content or embeds, so the
             # layout takes over: plain output is folded in as the first text
             # block and the embed (if any) is dropped.
-            kwargs["view"] = self.build_components_v2_view(components_v2, content)
+            leading = content
+            if as_file and content:
+                # {author(roleids)} overflow: keep it as a .txt attachment
+                # rather than folding a huge id list into the layout.
+                kwargs.setdefault("files", []).append(
+                    text_to_file(content, filename="roleids.txt")
+                )
+                leading = None
+            kwargs["view"] = self.build_components_v2_view(components_v2, leading)
             content = None
         else:
             kwargs["embed"] = embed
@@ -332,7 +340,20 @@ class Processor(MixinMeta):
     ) -> discord.ui.LayoutView:
         items: List[Dict[str, Any]] = []
         if leading_content:
-            items.append({"type": "text", "content": leading_content})
+            # The folded-in plain output counts toward the 4000-char V2 text
+            # cap, so trim it to whatever budget the layout's text leaves.
+            used = sum(
+                len(i["content"])
+                for i in layout["items"]
+                if i["type"] in ("text", "section")
+            )
+            remaining = 4000 - used
+            if remaining <= 0:
+                leading_content = None
+            elif len(leading_content) > remaining:
+                leading_content = leading_content[: max(0, remaining - 1)] + "…"
+            if leading_content:
+                items.append({"type": "text", "content": leading_content})
         items.extend(layout["items"])
 
         children: List[discord.ui.Item] = []
