@@ -32,15 +32,6 @@ from TagScriptEngine import Block, Context
 # IS_COMPONENTS_V2 flag is set on the message).
 TEXT_LIMIT: int = 4000
 
-# Per-attribute markdown prefixes applied to a TextDisplay.
-TEXT_PREFIXES: Dict[str, str] = {
-    "text": "",
-    "header": "# ",
-    "title": "## ",
-    "subtitle": "### ",
-    "subtext": "-# ",
-}
-
 # Separator spacing keywords -> (visible, large)
 SEPARATOR_KEYWORDS: Dict[str, Tuple[bool, bool]] = {
     "": (True, False),
@@ -80,11 +71,8 @@ class ComponentBlock(Block):
 
     The following attributes can be set manually:
 
-    *   ``text`` - a markdown text block (repeatable).
-    *   ``header`` - a text block prefixed with ``#`` (large heading).
-    *   ``title`` - a text block prefixed with ``##``.
-    *   ``subtitle`` - a text block prefixed with ``###``.
-    *   ``subtext`` - a text block prefixed with ``-#`` (small grey text).
+    *   ``text`` - a markdown text block (repeatable). Standard Discord markdown
+        works, including ``#`` / ``##`` / ``###`` headings and ``-#`` small text.
     *   ``separator`` - inserts a divider. The payload optionally accepts
         ``large`` (more spacing) or ``hidden`` (spacing only, no line).
     *   ``thumbnail`` - attaches a thumbnail image to the most recent text
@@ -106,11 +94,11 @@ class ComponentBlock(Block):
 
         Framed with an accent bar:
         {component(color):#5865F2}
-        {component(header):Server Rules}
+        {component(text):# Server Rules}
         {component(text):Please read these **carefully**.}
         {component(separator)}
         {component(text):1. Be respectful.}
-        {component(subtext):Last updated today.}
+        {component(text):-# Last updated today.}
 
         Framed with no colour:
         {component(container)}
@@ -122,8 +110,8 @@ class ComponentBlock(Block):
 
     ACCEPTED_NAMES: ClassVar[Tuple[str, ...]] = ("component", "cv2", "c2")
 
-    TEXT_ATTRIBUTES: ClassVar[Tuple[str, ...]] = tuple(TEXT_PREFIXES)
-    OTHER_ATTRIBUTES: ClassVar[Tuple[str, ...]] = (
+    ATTRIBUTES: ClassVar[Tuple[str, ...]] = (
+        "text",
         "container",
         "box",
         "frame",
@@ -138,8 +126,7 @@ class ComponentBlock(Block):
     def will_accept(cls, ctx: Context) -> bool:
         if not super().will_accept(ctx):
             return False
-        param = (ctx.verb.parameter or "").lower()
-        return param in cls.TEXT_ATTRIBUTES or param in cls.OTHER_ATTRIBUTES
+        return (ctx.verb.parameter or "").lower() in cls.ATTRIBUTES
 
     @staticmethod
     def _get_layout(ctx: Context) -> Dict[str, Any]:
@@ -162,13 +149,12 @@ class ComponentBlock(Block):
         payload = ctx.verb.payload
         layout = self._get_layout(ctx)
 
-        if attribute in TEXT_PREFIXES:
+        if attribute == "text":
             if payload is None:
                 return None
-            content = f"{TEXT_PREFIXES[attribute]}{payload}"
-            if self._total_text(layout) + len(content) > TEXT_LIMIT:
+            if self._total_text(layout) + len(payload) > TEXT_LIMIT:
                 return f"`MAX COMPONENT TEXT LENGTH REACHED ({TEXT_LIMIT})`"
-            layout["items"].append({"type": "text", "content": content})
+            layout["items"].append({"type": "text", "content": payload})
             return ""
 
         if attribute in ("container", "box", "frame"):
