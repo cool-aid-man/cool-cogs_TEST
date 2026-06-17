@@ -42,6 +42,12 @@ Embed Block
 
 .. autoclass:: TagScriptEngine.EmbedBlock
 
+^^^^^^^^^^^^^^^
+Component Block
+^^^^^^^^^^^^^^^
+
+.. autoclass:: tags.blocks.ComponentBlock
+
 ^^^^^^^^^^^^^^
 Redirect Block
 ^^^^^^^^^^^^^^

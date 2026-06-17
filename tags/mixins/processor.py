@@ -339,7 +339,7 @@ class Processor(MixinMeta):
 
         view = discord.ui.LayoutView(timeout=None)
         accent = layout.get("accent_color")
-        if accent is not None:
+        if layout.get("framed") or accent is not None:
             view.add_item(discord.ui.Container(*children, accent_colour=accent))
         else:
             for child in children:

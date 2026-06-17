@@ -68,6 +68,16 @@ class ComponentBlock(Block):
           block of the layout so it is never lost.
         - The combined text across all blocks must not exceed 4000 characters.
 
+    By default the text blocks render plainly. Wrapping them in a **container**
+    gives the framed, embed-like look. The frame can be enabled with or without
+    a colour:
+
+    *   ``container`` (aliases ``box``, ``frame``) - wraps the whole layout in a
+        framed container. The payload optionally accepts a colour, e.g.
+        ``{component(container):#5865F2}``, to add an embed-like accent bar.
+    *   ``color`` / ``colour`` - sets the accent bar colour and implies the
+        container frame.
+
     The following attributes can be set manually:
 
     *   ``text`` - a markdown text block (repeatable).
@@ -75,8 +85,6 @@ class ComponentBlock(Block):
     *   ``title`` - a text block prefixed with ``##``.
     *   ``subtitle`` - a text block prefixed with ``###``.
     *   ``subtext`` - a text block prefixed with ``-#`` (small grey text).
-    *   ``color`` / ``colour`` - wraps the whole layout in a container with
-        the given accent colour (the coloured-bar analog of an embed).
     *   ``separator`` - inserts a divider. The payload optionally accepts
         ``large`` (more spacing) or ``hidden`` (spacing only, no line).
     *   ``thumbnail`` - attaches a thumbnail image to the most recent text
@@ -96,18 +104,29 @@ class ComponentBlock(Block):
 
     **Examples:** ::
 
+        Framed with an accent bar:
         {component(color):#5865F2}
         {component(header):Server Rules}
         {component(text):Please read these **carefully**.}
         {component(separator)}
         {component(text):1. Be respectful.}
         {component(subtext):Last updated today.}
+
+        Framed with no colour:
+        {component(container)}
+        {component(text):This shows up boxed, like an embed without the bar.}
+
+        Plain text, no frame:
+        {component(text):Just some text, no box around it.}
     """
 
     ACCEPTED_NAMES: ClassVar[Tuple[str, ...]] = ("component", "cv2", "c2")
 
     TEXT_ATTRIBUTES: ClassVar[Tuple[str, ...]] = tuple(TEXT_PREFIXES)
     OTHER_ATTRIBUTES: ClassVar[Tuple[str, ...]] = (
+        "container",
+        "box",
+        "frame",
         "color",
         "colour",
         "separator",
@@ -126,7 +145,7 @@ class ComponentBlock(Block):
     def _get_layout(ctx: Context) -> Dict[str, Any]:
         layout: Optional[Dict[str, Any]] = ctx.response.actions.get("components_v2")
         if layout is None:
-            layout = {"accent_color": None, "items": []}
+            layout = {"framed": False, "accent_color": None, "items": []}
             ctx.response.actions["components_v2"] = layout
         return layout
 
@@ -152,12 +171,23 @@ class ComponentBlock(Block):
             layout["items"].append({"type": "text", "content": content})
             return ""
 
+        if attribute in ("container", "box", "frame"):
+            layout["framed"] = True
+            if payload:
+                color = self._parse_color(payload)
+                if color is None:
+                    return f"Component Parse Error: invalid colour `{payload}`"
+                layout["accent_color"] = color
+            return ""
+
         if attribute in ("color", "colour"):
             if not payload:
                 return None
             color = self._parse_color(payload)
             if color is None:
                 return f"Component Parse Error: invalid colour `{payload}`"
+            # A colour can only be shown via a container, so it implies framing.
+            layout["framed"] = True
             layout["accent_color"] = color
             return ""
 
