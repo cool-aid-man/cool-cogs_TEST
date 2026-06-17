@@ -26,7 +26,7 @@ SOFTWARE.
 
 from typing import Any, ClassVar, Dict, List, Optional, Tuple
 
-from TagScriptEngine import Block, Context
+from TagScriptEngine import Block, Context, helper_split
 
 # Discord components v2 text limit (total across all text displays when the
 # IS_COMPONENTS_V2 flag is set on the message).
@@ -77,7 +77,9 @@ class ComponentBlock(Block):
         ``large`` (more spacing) or ``hidden`` (spacing only, no line).
     *   ``thumbnail`` - attaches a thumbnail image to the most recent text
         block, turning it into a section.
-    *   ``image`` - adds an image to a media gallery (repeatable).
+    *   ``image`` - adds one or more images to a media gallery. Multiple URLs
+        can be passed at once, separated by ``;;``, ``|`` or ``~`` (up to 10
+        total). Repeatable.
 
     Blocks are processed in **order**, so the order of the attribute blocks is
     the order they appear in the message.
@@ -203,13 +205,22 @@ class ComponentBlock(Block):
         if attribute == "image":
             if not payload:
                 return None
+            split = helper_split(payload, double_semicolon=True)
+            raw = split if split is not None else [payload]
+            urls = [url.strip() for url in raw if url.strip()]
+            if not urls:
+                return None
             for item in layout["items"]:
                 if item["type"] == "gallery":
-                    if len(item["urls"]) < 10:
-                        item["urls"].append(payload)
+                    gallery = item
                     break
             else:
-                layout["items"].append({"type": "gallery", "urls": [payload]})
+                gallery = {"type": "gallery", "urls": []}
+                layout["items"].append(gallery)
+            for url in urls:
+                if len(gallery["urls"]) >= 10:
+                    break
+                gallery["urls"].append(url)
             return ""
 
         return None
