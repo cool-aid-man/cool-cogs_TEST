@@ -59,6 +59,11 @@ class Processor(MixinMeta):
         r"\{(?:author|user|target|member)\s*[.(]\s*roleids", re.IGNORECASE
     )
 
+    # A bare Discord user id (snowflake) appearing in a tag's arguments. Used so
+    # {target} can resolve a plain user id - not only an @mention - as long as
+    # the id belongs to a member of the current guild (cache lookup, no API call).
+    TARGET_ID_RE = re.compile(r"\b(\d{17,20})\b")
+
     def __init__(self) -> None:
         self.role_converter: commands.RoleConverter = commands.RoleConverter()
         self.channel_converter: commands.TextChannelConverter = commands.TextChannelConverter()
@@ -159,10 +164,29 @@ class Processor(MixinMeta):
         ctx = await self.bot.get_context(new_message)
         await self.bot.invoke(ctx)
 
-    @staticmethod
-    def get_seed_from_context(ctx: commands.Context) -> Dict[str, tse.Adapter]:
+    @classmethod
+    def _resolve_target_member(
+        cls, ctx: commands.Context, args: str
+    ) -> Optional[discord.Member]:
+        # Only the first match is used, the rest are
+        # ignored. An @mention always wins; failing that, the first raw user id
+        # in the arguments is resolved - but only if that id is a member of this guild
+        if ctx.message.mentions:
+            first = ctx.message.mentions[0]
+            return first if isinstance(first, discord.Member) else None
+        if ctx.guild and args:
+            match = cls.TARGET_ID_RE.search(args)
+            if match:
+                return ctx.guild.get_member(int(match.group(1)))
+        return None
+
+    @classmethod
+    def get_seed_from_context(
+        cls, ctx: commands.Context, args: str = ""
+    ) -> Dict[str, tse.Adapter]:
         author = tse.MemberAdapter(ctx.author)
-        target = tse.MemberAdapter(ctx.message.mentions[0]) if ctx.message.mentions else author
+        member = cls._resolve_target_member(ctx, args)
+        target = tse.MemberAdapter(member) if member is not None else author
         channel = tse.ChannelAdapter(ctx.channel)
         seed = {
             "author": author,
@@ -185,7 +209,11 @@ class Processor(MixinMeta):
         **kwargs: Any,
     ) -> Optional[str]:
         seed_variables = {} if seed_variables is None else seed_variables
-        seed = self.get_seed_from_context(ctx)
+        # If the tag was invoked with arguments, let {target} fall back to the
+        # first raw user id in them (guild members only) when no @mention exists.
+        args_adapter = seed_variables.get("args")
+        args_text = args_adapter.string if isinstance(args_adapter, tse.StringAdapter) else ""
+        seed = self.get_seed_from_context(ctx, args_text)
         seed_variables.update(seed)
 
         output = await tag.run(seed_variables, **kwargs)
