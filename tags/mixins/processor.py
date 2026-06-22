@@ -28,6 +28,7 @@ import asyncio
 import contextlib
 import logging
 import re
+import time
 from copy import copy
 from typing import Any, Coroutine, Dict, List, Optional, Type, Union
 
@@ -64,11 +65,32 @@ class Processor(MixinMeta):
     # the id belongs to a member of the current guild (cache lookup, no API call).
     TARGET_ID_RE = re.compile(r"\b(\d{17,20})\b")
 
+    # Matches {author(banner)} / {author.banner} and the user/target/member
+    # aliases. A user's banner is NOT delivered over the gateway, so it is only
+    # available through an explicit REST fetch. To avoid an API call on every
+    # tag, the banner is resolved lazily - only when the tagscript actually uses
+    # it - and the result is cached (see ``_resolve_banner``).
+    BANNER_RE = re.compile(
+        r"\{(?:author|user|target|member)\s*[.(]\s*banner", re.IGNORECASE
+    )
+
+    # How long a fetched banner url is reused before another fetch is allowed.
+    BANNER_CACHE_TTL: int = 1800  # 30 minutes
+
     def __init__(self) -> None:
         self.role_converter: commands.RoleConverter = commands.RoleConverter()
         self.channel_converter: commands.TextChannelConverter = commands.TextChannelConverter()
         self.member_converter: commands.MemberConverter = commands.MemberConverter()
         self.emoji_converter: commands.EmojiConverter = commands.EmojiConverter()
+
+        # user id -> (monotonic fetch time, banner url or ""). Shared across all
+        # tags so a banner is fetched at most once per TTL window per user.
+        self._banner_cache: Dict[int, tuple] = {}
+        # Per-invoker throttle on banner *fetches* (cache misses only). Cache
+        # hits never consume this, so re-reading a cached banner is unlimited.
+        self._banner_cooldown: commands.CooldownMapping = commands.CooldownMapping.from_cooldown(
+            1, 10.0, commands.BucketType.user
+        )
 
         self.bot.add_dev_env_value("tse", lambda ctx: tse)
         super().__init__()
@@ -200,6 +222,42 @@ class Processor(MixinMeta):
             seed.update(guild=guild, server=guild)
         return seed
 
+    async def _inject_banners(
+        self, ctx: commands.Context, seed: Dict[str, tse.Adapter]
+    ) -> None:
+        # {author}/{user} share one adapter instance, as do {target}/{member},
+        # so updating "author" and "target" covers all four aliases. The banner
+        # is empty by default; we only override it when a fetch succeeds.
+        for key in ("author", "target"):
+            adapter = seed.get(key)
+            member = getattr(adapter, "object", None)
+            if member is None:
+                continue
+            url = await self._resolve_banner(ctx, member.id)
+            if url is not None:
+                adapter._attributes["banner"] = url
+
+    async def _resolve_banner(self, ctx: commands.Context, user_id: int) -> Optional[str]:
+        # Returns the banner url ("" if the user has none), or None if it could
+        # not be resolved this run. A fresh cache hit is free - it never touches
+        # the cooldown or the API. Only a miss/expiry attempts a fetch, and that
+        # fetch is gated by a per-invoker cooldown; if the caller is on cooldown
+        # the last-known (stale) url is served instead, or None if there is none.
+        now = time.monotonic()
+        cached = self._banner_cache.get(user_id)
+        if cached is not None and now - cached[0] < self.BANNER_CACHE_TTL:
+            return cached[1]
+        bucket = self._banner_cooldown.get_bucket(ctx.message)
+        if bucket is not None and bucket.update_rate_limit():
+            return cached[1] if cached is not None else None
+        try:
+            user = await self.bot.fetch_user(user_id)
+        except discord.HTTPException:
+            return cached[1] if cached is not None else None
+        url = user.banner.url if user.banner else ""
+        self._banner_cache[user_id] = (now, url)
+        return url
+
     async def process_tag(
         self,
         ctx: commands.Context,
@@ -214,6 +272,10 @@ class Processor(MixinMeta):
         args_adapter = seed_variables.get("args")
         args_text = args_adapter.string if isinstance(args_adapter, tse.StringAdapter) else ""
         seed = self.get_seed_from_context(ctx, args_text)
+        # Banner is gateway-absent, so only pay for the REST fetch when the
+        # tagscript actually references {author/target/...(banner)}.
+        if self.BANNER_RE.search(tag.tagscript):
+            await self._inject_banners(ctx, seed)
         seed_variables.update(seed)
 
         output = await tag.run(seed_variables, **kwargs)
