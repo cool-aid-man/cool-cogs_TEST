@@ -82,7 +82,8 @@ class ComponentBlock(Block):
     *   ``text`` - a markdown text block (repeatable). Standard Discord markdown
         works, including ``#`` / ``##`` / ``###`` headings and ``-#`` small text.
     *   ``separator`` - inserts a divider. The payload optionally accepts
-        ``large`` (more spacing) or ``hidden`` (spacing only, no line).
+        ``large`` / ``big`` (more spacing) or ``hidden`` / ``invisible`` / ``blank``
+        (spacing only, no line).
     *   ``thumbnail`` - attaches a thumbnail image to the most recent text
         block, turning it into a section.
     *   ``image`` - adds one or more images to a media gallery. Multiple URLs
@@ -115,7 +116,9 @@ class ComponentBlock(Block):
         {component(text):This shows up boxed, like an embed without the bar.}
 
         Plain text, no frame:
-        {component(text):Just some text, no box around it.}
+        {component(text):Every obstacle carries an unseen aid for those willing to endure.}
+
+
     """
 
     ACCEPTED_NAMES: ClassVar[Tuple[str, ...]] = ("component", "cv2", "c2")
