@@ -45,6 +45,7 @@ BLOCKS: Dict[str, str] = {
     "target": "https://cool-cogs.readthedocs.io/en/latest/tags/default_variables.html#target-block",
     "channel": "https://cool-cogs.readthedocs.io/en/latest/tags/default_variables.html#channel-block",
     "server": "https://cool-cogs.readthedocs.io/en/latest/tags/default_variables.html#server-block",
+    "bot": "https://cool-cogs.readthedocs.io/en/latest/tags/default_variables.html#bot-block",
     "require": "https://cool-cogs.readthedocs.io/en/latest/tags/parsing_blocks.html#require-block",
     "blacklist": "https://cool-cogs.readthedocs.io/en/latest/tags/parsing_blocks.html#blacklist-block",
     "cooldown": "https://cool-cogs.readthedocs.io/en/latest/tags/parsing_blocks.html#cooldown-block",
