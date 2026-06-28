@@ -105,3 +105,12 @@ Server Block
 ^^^^^^^^^^^^
 
 .. autoclass:: TagScriptEngine.GuildAdapter
+
+^^^^^^^^^
+Bot Block
+^^^^^^^^^
+
+.. autoclass:: TagScriptEngine.RedBotAdapter
+
+    Attributes marked ``(*)`` are owner-only: they are only available when the
+    tag is invoked by a bot owner, and return nothing otherwise.

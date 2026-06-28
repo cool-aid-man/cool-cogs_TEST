@@ -210,12 +210,19 @@ class Processor(MixinMeta):
         member = cls._resolve_target_member(ctx, args)
         target = tse.MemberAdapter(member) if member is not None else author
         channel = tse.ChannelAdapter(ctx.channel)
+        # {bot} exposes the bot user (and owner-only stats). owner_ids is
+        # populated at startup, so this sync check is reliable by the time tags
+        # run, and the owner-only attributes are gated on it inside the adapter.
+        bot = tse.RedBotAdapter(
+            ctx.bot, owner=ctx.author.id in (ctx.bot.owner_ids or set())
+        )
         seed = {
             "author": author,
             "user": author,
             "target": target,
             "member": target,
             "channel": channel,
+            "bot": bot,
         }
         if ctx.guild:
             guild = tse.GuildAdapter(ctx.guild)
