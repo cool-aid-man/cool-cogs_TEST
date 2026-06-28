@@ -81,9 +81,9 @@ class ComponentBlock(Block):
 
     *   ``text`` - a markdown text block (repeatable). Standard Discord markdown
         works, including ``#`` / ``##`` / ``###`` headings and ``-#`` small text.
-    *   ``separator`` - inserts a divider. The payload optionally accepts
-        ``large`` / ``big`` (more spacing) or ``hidden`` / ``invisible`` / ``blank``
-        (spacing only, no line).
+    *   ``separator`` - inserts a divider (``small`` is the default). The payload
+        optionally accepts ``large`` / ``big`` (more spacing) or ``hidden`` /
+        ``invisible`` / ``blank`` (spacing only, no line).
     *   ``thumbnail`` - attaches a thumbnail image to the most recent text
         block, turning it into a section.
     *   ``image`` - adds one or more images to a media gallery. Multiple URLs
@@ -118,6 +118,12 @@ class ComponentBlock(Block):
         Plain text, no frame:
         {component(text):Every obstacle carries an unseen aid for those willing to endure.}
 
+        Framed without an accent bar:
+        {component(box)}
+        {component(text):## Quote Of the Day}
+        {component(separator)}
+        {component(text):Remember {author(mention)}!
+        - Every obstacle carries an unseen aid for those willing to endure.}
 
     """
 
