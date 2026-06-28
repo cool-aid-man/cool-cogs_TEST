@@ -120,7 +120,7 @@ class ComponentBlock(Block):
 
         Framed without an accent bar:
         {component(box)}
-        {component(text):## Quote Of the Day}
+        {component(text):## Quote of the Day}
         {component(separator)}
         {component(text):Remember {author(mention)}!
         - Every obstacle carries an unseen aid for those willing to endure.}
