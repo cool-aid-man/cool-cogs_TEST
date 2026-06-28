@@ -101,7 +101,9 @@ class ComponentBlock(Block):
 
     **Parameter:** attribute
 
-    **Examples:** ::
+    **Examples:**
+
+    .. code-block:: yaml
 
         Framed with an accent bar:
         {component(color):#5865F2}
