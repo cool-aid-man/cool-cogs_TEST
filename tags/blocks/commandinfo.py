@@ -62,11 +62,17 @@ class CommandInfoBlock(Block):
     cog_name
         The name of the cog the command belongs to.
     description
-        The command's description.
+        The command's description. Most commands don't set one, so this falls
+        back to the first line of the help text when empty.
+    short_doc
+        The first line of the command's help text.
+    help
+        The command's full help text.
     aliases
         The command's aliases, or ``None`` if it has none.
     signature
-        The command's argument signature.
+        The command's argument signature. This is empty for commands that take
+        no arguments (e.g. ``ping``).
 
     **Examples:** ::
 
@@ -75,6 +81,12 @@ class CommandInfoBlock(Block):
 
         {commandinfo(signature):ban}
         # <user> [reason]
+
+        {commandinfo(description):userinfo}
+        # Show information about a member.
+
+        {commandinfo(help):warn}
+        # Shows: Complete help docstring for the command.
 
         {commandinfo(cog_name):ping}
         # Core
