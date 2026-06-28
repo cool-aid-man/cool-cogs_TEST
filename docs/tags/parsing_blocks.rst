@@ -79,6 +79,17 @@ Command Block
 
 .. autoclass:: TagScriptEngine.CommandBlock
 
+^^^^^^^^^^^^^^^^^^
+Command Info Block
+^^^^^^^^^^^^^^^^^^
+
+.. autoclass:: TagScriptEngine.RedCommandAdapter
+
+    The ``{commandinfo}`` block reads a command's metadata and returns it as
+    text. Unlike the :ref:`Command Block`, it does not run the command. The
+    names ``c`` / ``com`` / ``command`` are taken by the Command Block, so this
+    block uses ``commandinfo``. See the attribute list above.
+
 ^^^^^^^^^^^^^^
 Override Block
 ^^^^^^^^^^^^^^

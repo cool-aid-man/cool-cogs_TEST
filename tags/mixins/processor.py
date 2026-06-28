@@ -41,6 +41,7 @@ from redbot.core.utils.menus import start_adding_reactions
 from ..abc import MixinMeta
 from ..blocks import (
     AllowedMentionsBlock,
+    CommandInfoBlock,
     ComponentBlock,
     DeleteBlock,
     ReactBlock,
@@ -141,6 +142,7 @@ class Processor(MixinMeta):
         ]
         tag_blocks: List[tse.Block] = [
             AllowedMentionsBlock(),
+            CommandInfoBlock(self.bot),
             ComponentBlock(),
             DeleteBlock(),
             SilentBlock(),

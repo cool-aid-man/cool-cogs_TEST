@@ -56,6 +56,7 @@ BLOCKS: Dict[str, str] = {
     "delete": "https://cool-cogs.readthedocs.io/en/latest/tags/parsing_blocks.html#delete-block",
     "react": "https://cool-cogs.readthedocs.io/en/latest/tags/parsing_blocks.html#react-block",
     "command": "https://cool-cogs.readthedocs.io/en/latest/tags/parsing_blocks.html#command-block",
+    "commandinfo": "https://cool-cogs.readthedocs.io/en/latest/tags/parsing_blocks.html#command-info-block",
     "override": "https://cool-cogs.readthedocs.io/en/latest/tags/parsing_blocks.html#override-block",
     "allowedmentions": "https://cool-cogs.readthedocs.io/en/latest/tags/parsing_blocks.html#allowedmentions-block",
     "upper": "https://cool-cogs.readthedocs.io/en/latest/tags/tse_blocks.html#upper-block",

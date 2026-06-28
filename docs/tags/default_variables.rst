@@ -112,5 +112,6 @@ Bot Block
 
 .. autoclass:: TagScriptEngine.RedBotAdapter
 
+.. warning::
     Attributes marked ``(*)`` are owner-only: they are only available when the
-    tag is invoked by a bot owner, and return nothing otherwise.
+    tag is invoked by a bot owner, and return nothing for everyone else.
