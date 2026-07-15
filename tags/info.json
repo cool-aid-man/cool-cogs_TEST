@@ -13,7 +13,7 @@
     ],
     "required_cogs": {},
     "requirements": [
-        "AdvancedTagScript @ git+ssh://git@github.com/cool-aid-man/TagScriptEngine_Test.git",
+        "AdvancedTagScript==3.3.3",
         "tabulate",
         "rapidfuzz",
         "wtforms",
