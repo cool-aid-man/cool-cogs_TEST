@@ -461,7 +461,7 @@ class Commands(MixinMeta):
             await ctx.send(
                 embed=discord.Embed(
                     **embed,
-                    description="Searched for [`{0}`](https://advancedtagscript.readthedocs.io/en/latest/?q={0})!".format(
+                    description="Searched for [`{0}`](https://advancedtagscript.readthedocs.io/en/latest/search.html?q={0})!".format(
                         keyword
                     ),
                 ).set_footer(
