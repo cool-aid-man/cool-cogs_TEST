@@ -228,6 +228,16 @@ class Commands(MixinMeta):
         tag = Tag(self, tag_name, tagscript, **kwargs)
         await ctx.send(await tag.initialize())
 
+    async def delete_tag(self, ctx: commands.Context, tag: Tag) -> None:
+        prefix = tag.name_prefix
+        msg = f"Are you sure you want to permanently delete {prefix.lower()} `{tag}`?"
+        confirmed = await ConfirmationView.confirm(
+            ctx, msg, cancel_message=f"{prefix} deletion cancelled."
+        )
+        if not confirmed:
+            return
+        await ctx.send(await tag.delete())
+
     @commands.guild_only()
     @commands.group(aliases=["customcom", "cc", "alias"])
     async def tag(self, ctx: commands.Context):
@@ -345,7 +355,7 @@ class Commands(MixinMeta):
         **Example:**
         `[p]tag remove RickRoll`
         """
-        await ctx.send(await tag.delete())
+        await self.delete_tag(ctx, tag)
 
     @tag.command("info")
     async def tag_info(self, ctx: commands.Context, tag: TagConverter):
@@ -618,7 +628,7 @@ class Commands(MixinMeta):
     async def tag_global_add(
         self,
         ctx: commands.Context,
-        tag_name: TagName(global_priority=True),
+        tag_name: TagName(allow_named_tags=True, global_priority=True),
         *,
         tagscript: TagScriptConverter,
     ):
@@ -629,7 +639,7 @@ class Commands(MixinMeta):
     async def tag_global_pastebin(
         self,
         ctx: commands.Context,
-        tag_name: TagName(global_priority=True),
+        tag_name: TagName(allow_named_tags=True, global_priority=True),
         *,
         link: PastebinConverter,
     ):
@@ -670,7 +680,7 @@ class Commands(MixinMeta):
     @tag_global.command("remove", aliases=["delete", "-"])
     @copy_doc(tag_remove)
     async def tag_global_remove(self, ctx: commands.Context, tag: GlobalTagConverter):
-        await ctx.send(await tag.delete())
+        await self.delete_tag(ctx, tag)
 
     @tag_global.command("raw")
     @copy_doc(tag_raw)
@@ -715,7 +725,18 @@ class Commands(MixinMeta):
 
     @tag_global.command("restore")
     async def tag_global_restore(self, ctx: commands.Context, message: MessageConverter):
-        """"""
+        """
+        Restore all global tag data.
+
+        This command will restore all data from the backup file.
+        This command will also delete all the previously made global tags if
+        not present in the backup file.
+
+        You can pass a message ID, a ChannelID-MessageID pair, or a message link
+        to the `message` argument.
+        Alternatively, if you want to reply to a message, pass anything to the
+        message argument while replying to a message.
+        """
         msg: discord.Message = message
         if not msg.attachments and not msg.attachments[0].filename == "global-tag-backup.json":
             raise commands.UserFeedbackCheckFailure(
