@@ -331,15 +331,17 @@ class Processor(MixinMeta):
                     new.content = ctx.prefix + command
                     command_messages.append(new)
 
-        # this is going to become an asynchronous swamp
-        msg = await self.send_tag_response(ctx, actions, content, as_file=send_as_file)
-        if msg and (react := actions.get("react")):
-            to_gather.append(self.react_to_list(ctx, msg, react))
+        # Run the tag's commands sequentially, in the order they appear in the
+        # tagscript, and let them finish before the tag posts its own response.
         if command_messages:
             silent = actions.get("silent", False)
             reply = actions.get("reply", False)
             overrides = actions.get("overrides", {})
-            to_gather.append(self.process_commands(command_messages, silent, reply, overrides))
+            await self.process_commands(command_messages, silent, reply, overrides)
+
+        msg = await self.send_tag_response(ctx, actions, content, as_file=send_as_file)
+        if msg and (react := actions.get("react")):
+            to_gather.append(self.react_to_list(ctx, msg, react))
 
         if to_gather:
             await asyncio.gather(*to_gather)
@@ -435,14 +437,11 @@ class Processor(MixinMeta):
     async def process_commands(
         self, messages: List[discord.Message], silent: bool, reply: bool, overrides: Dict[Any, Any]
     ) -> None:
-        command_tasks: List[asyncio.Task[None]] = []
-        for message in messages:
-            command_task: asyncio.Task[None] = asyncio.create_task(
-                self.process_command(message, silent, reply, overrides)
-            )
-            command_tasks.append(command_task)
-            await asyncio.sleep(0.1)
-        await asyncio.gather(*command_tasks)
+        # Run the commands one after another, in the order they appeared in the
+        # tagscript, letting each finish before the next starts.
+        await tse.SequentialGather(
+            *(self.process_command(message, silent, reply, overrides) for message in messages)
+        )
 
     async def process_command(
         self,
