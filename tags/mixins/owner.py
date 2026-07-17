@@ -43,7 +43,7 @@ from ..abc import MixinMeta
 from ..blocks import ContextVariableBlock, ConverterBlock
 from ..errors import BlockCompileError
 from ..objects import Tag
-from ..utils import menu
+from ..utils import DEFAULT_COMMAND_LIMIT, MAX_COMMAND_LIMIT, menu
 from ..views import ConfirmationView
 
 log = logging.getLogger("red.coolaid.tags.owner")
@@ -128,6 +128,7 @@ class OwnerCommands(MixinMeta):
             f"**AsyncInterpreter**: `{data['async_enabled']}`",
             f"**Dot Parameter Parsing**: `{data['dot_parameter']}`",
             f"**Response Before Commands**: `{data['send_response_first']}`",
+            f"**Command Block Limit**: `{data['command_limit']}`",
             f"**Custom Blocks**: `{len(data['blocks'])}`",
             f"**Global Limit**: `{data['max_tags_limit']}`",
             f"**Guild Limit**: `{guild_data['max_tags_limit']} (ID: {ctx.guild.id})`",
@@ -180,6 +181,13 @@ class OwnerCommands(MixinMeta):
         """
         Remove a custom block from the TagScript interpreter.
         """
+        if name not in await self.config.blocks():
+            return await ctx.send("That block doesn't exist.")
+
+        msg = f"Are you sure you want to permanently delete the custom block `{name}`?"
+        if not await ConfirmationView.confirm(ctx, msg, cancel_message="Block deletion cancelled."):
+            return
+
         async with self.config.blocks() as b:
             if name not in b:
                 return await ctx.send("That block doesn't exist.")
@@ -272,6 +280,68 @@ class OwnerCommands(MixinMeta):
         self.send_response_first = target_state
         placement = "before" if target_state else "after"
         await ctx.send(f"A tag's response will now be sent {placement} its commands run.")
+
+    @tagsettings.command("commandlimit", aliases=["cmdlimit"])
+    async def tagsettings_commandlimit(self, ctx: commands.Context, amount: str = None):
+        """
+        Change how many `{command}` blocks a single tag may use.
+
+        Run without an argument to see the default and the current value.
+        Pass `default` (or `reset`) to go back to the default.
+
+        Everyone who invokes a tag runs every command block inside it, so
+        raising this increases how much a single tag invocation can do.
+
+        **Examples:**
+        `[p]tagset commandlimit`
+        `[p]tagset commandlimit 5`
+        `[p]tagset commandlimit default`
+        """
+        current = self.command_limit
+        if amount is None:
+            await ctx.send(
+                "**Command block limit**\n"
+                f"Default: `{DEFAULT_COMMAND_LIMIT}`\n"
+                f"Current: `{current}`\n"
+                f"Pass a value between `1` and `{MAX_COMMAND_LIMIT}`, or `default` to reset."
+            )
+            return
+
+        if amount.lower() in ("default", "reset"):
+            target = DEFAULT_COMMAND_LIMIT
+        else:
+            try:
+                target = int(amount)
+            except ValueError:
+                return await ctx.send(
+                    f"`{amount}` isn't a number. Pass a value between `1` and "
+                    f"`{MAX_COMMAND_LIMIT}`, or `default` to reset."
+                )
+            if not 1 <= target <= MAX_COMMAND_LIMIT:
+                return await ctx.send(
+                    f"The command block limit must be between `1` and `{MAX_COMMAND_LIMIT}`."
+                )
+
+        if target == current:
+            return await ctx.send(f"The command block limit is already `{current}`.")
+
+        if target > current:
+            msg = (
+                f"Raise the command block limit from `{current}` to `{target}`?\n\n"
+                "Every command block in a tag runs each time **anyone** invokes that tag, and "
+                "many people can invoke it at once. A higher limit means one tag can fire more "
+                "commands per use, which can spam the API, hit Discord's rate limits and slow "
+                "your bot down."
+            )
+            if not await ConfirmationView.confirm(
+                ctx, msg, cancel_message="Command block limit unchanged."
+            ):
+                return
+
+        await self.config.command_limit.set(target)
+        await self.initialize_interpreter()
+        suffix = " (the default)" if target == DEFAULT_COMMAND_LIMIT else ""
+        await ctx.send(f"Tags may now use up to `{target}` command block(s){suffix}.")
 
     @tagsettings.group("limit")
     async def tagsettings_limit(self, ctx: commands.Context):

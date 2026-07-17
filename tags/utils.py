@@ -42,6 +42,12 @@ PIP: Final[str] = "pip3"
 # never enforces it here - Red pins its own discord.py.
 COMPONENTS_V2_DPY_VERSION: Final[Tuple[int, int, int]] = (2, 6, 0)
 
+# How many {command}/{c} blocks a single tag may use. Anyone who can invoke a
+# tag triggers every one of its commands, so this is a blast-radius guard as
+# much as a rate-limit one - keep the ceiling conservative.
+DEFAULT_COMMAND_LIMIT: Final[int] = 3
+MAX_COMMAND_LIMIT: Final[int] = 10
+
 RequesterType: TypeAlias = Literal["discord_deleted_user", "owner", "user", "user_strict"]
 
 

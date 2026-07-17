@@ -47,7 +47,7 @@ from .dashboard import DashboardMixin
 from .errors import MissingTagPermissions, TagCharacterLimitReached
 from .mixins import Commands, OwnerCommands, Processor
 from .objects import Tag
-from .utils import RequesterType
+from .utils import DEFAULT_COMMAND_LIMIT, RequesterType
 
 log: logging.Logger = logging.getLogger("red.coolaid.tags")
 
@@ -88,6 +88,7 @@ class Tags(
             "async_enabled": False,
             "dot_parameter": False,
             "send_response_first": False,
+            "command_limit": DEFAULT_COMMAND_LIMIT,
             "max_tags_limit": 250,
         }
         self.config.register_guild(**default_guild)
@@ -99,6 +100,7 @@ class Tags(
         self.dot_parameter: Optional[bool] = None
         self.async_enabled: Optional[bool] = None
         self.send_response_first: Optional[bool] = None
+        self.command_limit: Optional[int] = None
         self.initialize_task: asyncio.Task = self.create_task(self.initialize())
 
         self.session: aiohttp.ClientSession = aiohttp.ClientSession()

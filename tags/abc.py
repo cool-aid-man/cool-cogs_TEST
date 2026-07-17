@@ -58,6 +58,7 @@ class MixinMeta(ABC):
         self.dot_parameter: Optional[bool]
         self.async_enabled: Optional[bool]
         self.send_response_first: Optional[bool]
+        self.command_limit: Optional[int]
 
     @classmethod
     @abstractmethod

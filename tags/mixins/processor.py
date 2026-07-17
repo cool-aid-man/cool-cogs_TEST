@@ -104,6 +104,7 @@ class Processor(MixinMeta):
             data = await self.config.all()
         self.dot_parameter = data["dot_parameter"]
         self.send_response_first = data["send_response_first"]
+        self.command_limit = data["command_limit"]
 
         tse_blocks: List[tse.Block] = [
             tse.MathBlock(),
@@ -128,7 +129,7 @@ class Processor(MixinMeta):
             tse.URLEncodeBlock(),
             tse.RequireBlock(),
             tse.BlacklistBlock(),
-            tse.CommandBlock(),
+            tse.CommandBlock(limit=data["command_limit"]),
             tse.OverrideBlock(),
             tse.RedirectBlock(),
             tse.CooldownBlock(),
