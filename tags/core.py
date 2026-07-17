@@ -87,6 +87,7 @@ class Tags(
             "blocks": {},
             "async_enabled": False,
             "dot_parameter": False,
+            "send_response_first": False,
             "max_tags_limit": 250,
         }
         self.config.register_guild(**default_guild)
@@ -97,6 +98,7 @@ class Tags(
         self.initialize_task: Optional[asyncio.Task] = None
         self.dot_parameter: Optional[bool] = None
         self.async_enabled: Optional[bool] = None
+        self.send_response_first: Optional[bool] = None
         self.initialize_task: asyncio.Task = self.create_task(self.initialize())
 
         self.session: aiohttp.ClientSession = aiohttp.ClientSession()

@@ -103,6 +103,7 @@ class Processor(MixinMeta):
         if not data:
             data = await self.config.all()
         self.dot_parameter = data["dot_parameter"]
+        self.send_response_first = data["send_response_first"]
 
         tse_blocks: List[tse.Block] = [
             tse.MathBlock(),
@@ -331,17 +332,29 @@ class Processor(MixinMeta):
                     new.content = ctx.prefix + command
                     command_messages.append(new)
 
-        # Run the tag's commands sequentially, in the order they appear in the
-        # tagscript, and let them finish before the tag posts its own response.
-        if command_messages:
-            silent = actions.get("silent", False)
-            reply = actions.get("reply", False)
-            overrides = actions.get("overrides", {})
-            await self.process_commands(command_messages, silent, reply, overrides)
+        # The tag has two side-effect phases: running its command blocks (always
+        # sequential, in source order) and posting its own response
+        # (text/embed/component). By default commands run first so the response
+        # lands last; `[p]tagsettings responsefirst` flips this globally.
+        silent = actions.get("silent", False)
+        reply = actions.get("reply", False)
+        overrides = actions.get("overrides", {})
 
-        msg = await self.send_tag_response(ctx, actions, content, as_file=send_as_file)
-        if msg and (react := actions.get("react")):
-            to_gather.append(self.react_to_list(ctx, msg, react))
+        async def run_commands() -> None:
+            if command_messages:
+                await self.process_commands(command_messages, silent, reply, overrides)
+
+        async def post_response() -> None:
+            msg = await self.send_tag_response(ctx, actions, content, as_file=send_as_file)
+            if msg and (react := actions.get("react")):
+                to_gather.append(self.react_to_list(ctx, msg, react))
+
+        if self.send_response_first:
+            await post_response()
+            await run_commands()
+        else:
+            await run_commands()
+            await post_response()
 
         if to_gather:
             await asyncio.gather(*to_gather)

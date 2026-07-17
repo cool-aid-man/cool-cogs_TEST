@@ -127,6 +127,7 @@ class OwnerCommands(MixinMeta):
         description = [
             f"**AsyncInterpreter**: `{data['async_enabled']}`",
             f"**Dot Parameter Parsing**: `{data['dot_parameter']}`",
+            f"**Response Before Commands**: `{data['send_response_first']}`",
             f"**Custom Blocks**: `{len(data['blocks'])}`",
             f"**Global Limit**: `{data['max_tags_limit']}`",
             f"**Guild Limit**: `{guild_data['max_tags_limit']} (ID: {ctx.guild.id})`",
@@ -248,6 +249,29 @@ class OwnerCommands(MixinMeta):
             f"`dot parameter` parsing has been {enabled}.\n"
             "Blocks will be parsed like this: `{declaration%s:payload}`." % parameter
         )
+
+    @tagsettings.command("responsefirst")
+    async def tagsettings_responsefirst(
+        self, ctx: commands.Context, true_or_false: bool = None
+    ):
+        """
+        Toggle whether a tag posts its response before or after its commands.
+
+        A tag's `{command}`/`{c}` blocks always run one after another in the
+        order they appear. This setting controls where the tag's own response
+        (text/embed/component) lands relative to them.
+
+        When enabled, the response is sent **before** the commands run.
+        When disabled (the default), the commands run **first** and the response
+        is sent **after** them.
+        """
+        target_state = (
+            true_or_false if true_or_false is not None else not self.send_response_first
+        )
+        await self.config.send_response_first.set(target_state)
+        self.send_response_first = target_state
+        placement = "before" if target_state else "after"
+        await ctx.send(f"A tag's response will now be sent {placement} its commands run.")
 
     @tagsettings.group("limit")
     async def tagsettings_limit(self, ctx: commands.Context):

@@ -57,6 +57,7 @@ class MixinMeta(ABC):
         self.global_tag_cache: Dict[str, Tag]
         self.dot_parameter: Optional[bool]
         self.async_enabled: Optional[bool]
+        self.send_response_first: Optional[bool]
 
     @classmethod
     @abstractmethod
