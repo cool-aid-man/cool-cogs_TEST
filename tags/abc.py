@@ -172,7 +172,12 @@ class MixinMeta(ABC):
 
     @abstractmethod
     async def process_commands(
-        self, messages: List[discord.Message], silent: bool, reply: bool, overrides: Dict[Any, Any]
+        self,
+        messages: List[discord.Message],
+        silent: bool,
+        reply: bool,
+        overrides: Dict[Any, Any],
+        sleeps: Optional[List[Dict[str, Any]]] = None,
     ) -> None: ...
 
     @abstractmethod

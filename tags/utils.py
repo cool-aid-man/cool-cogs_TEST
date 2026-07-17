@@ -48,6 +48,11 @@ COMPONENTS_V2_DPY_VERSION: Final[Tuple[int, int, int]] = (2, 6, 0)
 DEFAULT_COMMAND_LIMIT: Final[int] = 3
 MAX_COMMAND_LIMIT: Final[int] = 10
 
+# Total seconds a single tag may spend in {sleep} blocks. Every sleep holds the
+# invocation open and anyone can invoke a tag, so the whole tag shares one
+# budget rather than each block getting its own.
+MAX_TAG_SLEEP_SECONDS: Final[float] = 10.0
+
 RequesterType: TypeAlias = Literal["discord_deleted_user", "owner", "user", "user_strict"]
 
 

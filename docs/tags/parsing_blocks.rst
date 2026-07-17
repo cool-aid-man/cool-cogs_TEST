@@ -79,6 +79,12 @@ Command Block
 
 .. autoclass:: TagScriptEngine.CommandBlock
 
+^^^^^^^^^^^
+Sleep Block
+^^^^^^^^^^^
+
+.. autoclass:: TagScriptEngine.SleepBlock
+
 ^^^^^^^^^^^^^^^^^^
 Command Info Block
 ^^^^^^^^^^^^^^^^^^

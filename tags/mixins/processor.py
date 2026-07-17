@@ -49,6 +49,7 @@ from ..blocks import (
 )
 from ..errors import BlacklistCheckFailure, RequireCheckFailure, WhitelistCheckFailure
 from ..objects import ReplyContext, SilentContext, Tag
+from ..utils import MAX_TAG_SLEEP_SECONDS
 
 log = logging.getLogger("red.coolaid.tags.processor")
 
@@ -130,6 +131,7 @@ class Processor(MixinMeta):
             tse.RequireBlock(),
             tse.BlacklistBlock(),
             tse.CommandBlock(limit=data["command_limit"]),
+            tse.SleepBlock(limit=MAX_TAG_SLEEP_SECONDS),
             tse.OverrideBlock(),
             tse.RedirectBlock(),
             tse.CooldownBlock(),
@@ -340,10 +342,13 @@ class Processor(MixinMeta):
         silent = actions.get("silent", False)
         reply = actions.get("reply", False)
         overrides = actions.get("overrides", {})
+        sleeps = actions.get("sleeps") or []
 
         async def run_commands() -> None:
-            if command_messages:
-                await self.process_commands(command_messages, silent, reply, overrides)
+            # {sleep} blocks live in this phase too, so a tag with only sleeps
+            # still pauses before its response is posted.
+            if command_messages or sleeps:
+                await self.process_commands(command_messages, silent, reply, overrides, sleeps)
 
         async def post_response() -> None:
             msg = await self.send_tag_response(ctx, actions, content, as_file=send_as_file)
@@ -449,13 +454,36 @@ class Processor(MixinMeta):
         return await self.send_quietly(destination, content, **kwargs)
 
     async def process_commands(
-        self, messages: List[discord.Message], silent: bool, reply: bool, overrides: Dict[Any, Any]
+        self,
+        messages: List[discord.Message],
+        silent: bool,
+        reply: bool,
+        overrides: Dict[Any, Any],
+        sleeps: Optional[List[Dict[str, Any]]] = None,
     ) -> None:
         # Run the commands one after another, in the order they appeared in the
-        # tagscript, letting each finish before the next starts.
-        await tse.SequentialGather(
-            *(self.process_command(message, silent, reply, overrides) for message in messages)
-        )
+        # tagscript, letting each finish before the next starts. Any {sleep}
+        # blocks are woven in at the position they were written, as plain
+        # awaitables in the same sequence.
+        sleeps = sleeps or []
+        awaitables: List[Coroutine[Any, Any, None]] = []
+        for index, message in enumerate(messages):
+            awaitables.extend(self._sleeps_at(sleeps, index))
+            awaitables.append(self.process_command(message, silent, reply, overrides))
+        # Anything recorded after the final command block - including every
+        # sleep in a tag that has no command blocks at all.
+        awaitables.extend(self._sleeps_at(sleeps, len(messages), trailing=True))
+        await tse.SequentialGather(*awaitables)
+
+    @staticmethod
+    def _sleeps_at(
+        sleeps: List[Dict[str, Any]], index: int, *, trailing: bool = False
+    ) -> List[Coroutine[Any, Any, None]]:
+        return [
+            asyncio.sleep(sleep["seconds"])
+            for sleep in sleeps
+            if (sleep["index"] >= index if trailing else sleep["index"] == index)
+        ]
 
     async def process_command(
         self,
