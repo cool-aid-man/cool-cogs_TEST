@@ -143,7 +143,7 @@ class Commands(MixinMeta):
         `[p]invoketag searchitem trophy`
         `[p]invoketag donate`
         """
-        response = response or True
+        response = True if response is None else response
         try:
             _tag = await TagConverter(check_global=True).convert(ctx, tag_name)
         except commands.BadArgument as e:
@@ -606,13 +606,19 @@ class Commands(MixinMeta):
         msg: discord.Message = message
         assert isinstance(ctx.guild, discord.Guild)
         await ctx.typing()
-        if not msg.attachments and not msg.attachments[0].filename == "tag-backup-{}.json".format(
+        if not msg.attachments or msg.attachments[0].filename != "tag-backup-{}.json".format(
             ctx.guild.id
         ):
             raise commands.UserFeedbackCheckFailure(
                 "You must pass a message that has a backup file attachment sent by me.",
             )
-        await self.config.guild(ctx.guild).set(orjson.loads(await msg.attachments[0].read()))
+        try:
+            data = orjson.loads(await msg.attachments[0].read())
+        except orjson.JSONDecodeError:
+            raise commands.UserFeedbackCheckFailure(
+                "That backup file is not valid JSON, so nothing was restored.",
+            )
+        await self.config.guild(ctx.guild).set(data)
         await self.initialize()
         await ctx.tick()
         await ctx.send("Backup restored!")
@@ -738,11 +744,17 @@ class Commands(MixinMeta):
         message argument while replying to a message.
         """
         msg: discord.Message = message
-        if not msg.attachments and not msg.attachments[0].filename == "global-tag-backup.json":
+        if not msg.attachments or msg.attachments[0].filename != "global-tag-backup.json":
             raise commands.UserFeedbackCheckFailure(
                 "You must pass a message that has a backup file attachment sent by me.",
             )
-        await self.config.set(orjson.loads(await msg.attachments[0].read()))
+        try:
+            data = orjson.loads(await msg.attachments[0].read())
+        except orjson.JSONDecodeError:
+            raise commands.UserFeedbackCheckFailure(
+                "That backup file is not valid JSON, so nothing was restored.",
+            )
+        await self.config.set(data)
         await self.initialize()
         await ctx.tick()
         await ctx.send("Backup restored!")

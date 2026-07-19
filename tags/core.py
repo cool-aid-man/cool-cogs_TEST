@@ -257,8 +257,8 @@ class Tags(
             raise MissingTagPermissions(
                 "You must have **Manage Server** permissions to use the `override` block."
             )
-        if output.actions.get("allowed_mentions") and not is_owner:
+        if output.actions.get("allowed_mentions") and not author_perms.manage_guild:
             raise MissingTagPermissions(
-                "You must have **Mention Everyone** permissions to use the `allowedmentions` block."
+                "You must have **Manage Server** permissions to use the `allowedmentions` block."
             )
         return True
