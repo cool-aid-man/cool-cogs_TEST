@@ -35,16 +35,13 @@ class AllowedMentionsBlock(Block):
     Passing no parameter enables mentioning of **ALL** roles within the message
     content.
 
-    - However passing a role name or ID to the block parameter allows
-    mentioning of that specific role only.
+    - However passing a role name or ID to the block parameter allows mentioning of that specific role only.
 
     - Multiple role name or IDs can be included, separated by a comma ",".
 
-    - By default, mentioning is only triggered if the execution author has
-    "manage server" permissions.
+    - By default, mentioning is only triggered if the execution author has "manage server" permissions.
 
-    - However, using the "override" keyword as a payload allows mentioning to be
-    triggered by **anyone**.
+    - However, using the "override" keyword as a payload allows mentioning to be triggered by **anyone**.
 
     .. important::
 
