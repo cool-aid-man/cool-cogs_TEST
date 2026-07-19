@@ -82,7 +82,7 @@ class OwnerCommands(MixinMeta):
     def _sanitize_output(ctx: commands.Context, to_sanitize: str) -> str:
         token = ctx.bot.http.token
         if token:
-            return re.sub(re.escape(token), "[SANITIZED]", to_sanitize, re.I)
+            return re.sub(re.escape(token), "[SANITIZED]", to_sanitize, flags=re.I)
         return to_sanitize
 
     async def compile_blocks(self, data: Optional[Dict] = None) -> List[tse.Block]:
@@ -167,7 +167,7 @@ class OwnerCommands(MixinMeta):
                 )
             return await ctx.send_interactive(error)
         except Exception as e:
-            exc = traceback.format_exception(e.__class__, e, e.__traceback__)
+            exc = "".join(traceback.format_exception(e.__class__, e, e.__traceback__))
             response = self._sanitize_output(ctx, exc)
             return await ctx.send_interactive(self._get_pages(response), box_lang="py")
 

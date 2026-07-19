@@ -40,9 +40,15 @@ class AllowedMentionsBlock(Block):
     using the "override" keyword as a payload allows mentioning to be triggered
     by anyone.
 
+    .. important::
+
+        **Creating** (or editing) a tag that uses this block requires the
+        **Manage Server** permission - tag authors without it can't add
+        the block, matching the invoke-time requirement above.
+
     **Usage:** ``{allowedmentions(<role, None>):["override", None]}``
 
-    **Aliases:** ``mentions``
+    **Aliases:** ``allowedmention, mentions``
 
     **Payload:** "override", None
 
@@ -52,12 +58,13 @@ class AllowedMentionsBlock(Block):
 
         {allowedmentions}
         {allowedmentions:override}
+        {allowedmention:override}
         {allowedmentions(@Admin, Moderator):override}
         {allowedmentions(763522431151112265, 812949167190048769)}
         {mentions(763522431151112265, 812949167190048769):override}
     """
 
-    ACCEPTED_NAMES: ClassVar[Tuple[str, ...]] = ("allowedmentions", "mentions")
+    ACCEPTED_NAMES: ClassVar[Tuple[str, ...]] = ("allowedmentions", "allowedmention", "mentions")
     PAYLOADS: ClassVar[Tuple[str, ...]] = ("override",)
 
     @classmethod

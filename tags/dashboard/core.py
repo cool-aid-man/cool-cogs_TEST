@@ -78,10 +78,14 @@ class DashboardMixin(MixinMeta):
                     entry for entry in self.tags.entries if entry.csrf_token.data is not None
                 ]
 
+        # The cache maps aliases to the same Tag object as the real name; key by
+        # tag.name only, otherwise the deletion loop below would see alias keys
+        # missing from the form and delete perfectly healthy tags.
         if guild is not None:
-            existing_tags: Dict[str, Tag] = self.guild_tag_cache[guild.id].copy()
+            cache = self.guild_tag_cache[guild.id]
         else:
-            existing_tags: Dict[str, Tag] = self.global_tag_cache.copy()
+            cache = self.global_tag_cache
+        existing_tags: Dict[str, Tag] = {tag.name: tag for tag in cache.values()}
         tags_form: TagsForm = TagsForm(
             {
                 tag.name: tag.tagscript

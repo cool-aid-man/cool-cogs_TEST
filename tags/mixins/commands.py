@@ -137,11 +137,20 @@ class Commands(MixinMeta):
         """
         Manually invoke a tag with its name and arguments.
 
+        Everything after the tag name is passed to the tag as its
+        `{args}` variable. For example, `[p]invoketag searchitem trophy`
+        runs the `searchitem` tag with `{args}` set to `trophy`.
+
+        The optional `response` flag (`True`/`False`) before the tag name
+        controls whether a "tag not found" error is sent back to the
+        channel; it defaults to `True`.
+
         Restricting this command with permissions in servers will restrict all members from invoking tags.
 
         **Examples:**
         `[p]invoketag searchitem trophy`
         `[p]invoketag donate`
+        `[p]invoketag False maybetag some args`
         """
         response = True if response is None else response
         try:
@@ -619,6 +628,10 @@ class Commands(MixinMeta):
                 "That backup file is not valid JSON, so nothing was restored.",
             )
         await self.config.guild(ctx.guild).set(data)
+        # Drop the old cache entries (and their cooldowns) so tags absent from
+        # the backup don't linger as invokable "ghosts" until the next restart.
+        for tag in set(self.guild_tag_cache[ctx.guild.id].values()):
+            tag.remove_from_cache()
         await self.initialize()
         await ctx.tick()
         await ctx.send("Backup restored!")
@@ -755,6 +768,10 @@ class Commands(MixinMeta):
                 "That backup file is not valid JSON, so nothing was restored.",
             )
         await self.config.set(data)
+        # Drop the old cache entries (and their cooldowns) so tags absent from
+        # the backup don't linger as invokable "ghosts" until the next restart.
+        for tag in set(self.global_tag_cache.values()):
+            tag.remove_from_cache()
         await self.initialize()
         await ctx.tick()
         await ctx.send("Backup restored!")

@@ -101,7 +101,8 @@ class Processor(MixinMeta):
             1, 10.0, commands.BucketType.user
         )
 
-        self.bot.add_dev_env_value("tse", lambda ctx: tse)
+        with contextlib.suppress(ValueError, TypeError, RuntimeError):
+            self.bot.add_dev_env_value("tse", lambda ctx: tse)
         super().__init__()
 
     async def cog_unload(self) -> None:
@@ -457,7 +458,7 @@ class Processor(MixinMeta):
         if allowed_mentions := actions.get("allowed_mentions"):
             if isinstance(ctx.author, discord.Member):
                 if (
-                    self.bot.is_owner(ctx.author)
+                    await self.bot.is_owner(ctx.author)
                     or ctx.author.guild_permissions.manage_guild
                     or allowed_mentions.get("override", False)
                 ):
