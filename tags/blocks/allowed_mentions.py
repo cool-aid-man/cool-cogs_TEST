@@ -56,16 +56,19 @@ class AllowedMentionsBlock(Block):
 
     **Parameter:** role, None
 
-    **Behaviour reference:**
+    **Behaviour Reference:**
 
-    .. code-block:: text
-
-        Syntax                                   Override-Flag   Scope              Invoke-time trigger
-        ---------------------------------------- --------------- ------------------ ---------------------------
-        {allowedmentions}                        No              All roles          Manage Server / Bot Owner
-        {allowedmentions:override}               Yes             All roles          Anyone
-        {allowedmentions(@role)}                 No              Specified role(s)  Manage Server / Bot Owner
-        {allowedmentions(@role):override}        Yes             Specified role(s)  Anyone
+    +-------------------------------------+-----------------+-------------------+---------------------------+
+    | Syntax                              | Override-Flag   | Scope             | Invoke-time trigger       |
+    +=====================================+=================+===================+===========================+
+    | ``{allowedmentions}``               | No              | All roles         | Manage Server / Bot Owner |
+    +-------------------------------------+-----------------+-------------------+---------------------------+
+    | ``{allowedmentions:override}``      | Yes             | All roles         | Anyone                    |
+    +-------------------------------------+-----------------+-------------------+---------------------------+
+    | ``{allowedmentions(@role)}``        | No              | Specified role(s) | Manage Server / Bot Owner |
+    +-------------------------------------+-----------------+-------------------+---------------------------+
+    | ``{allowedmentions(@role):override}``| Yes             | Specified role(s) | Anyone                    |
+    +-------------------------------------+-----------------+-------------------+---------------------------+
 
     **Examples:** ::
 
