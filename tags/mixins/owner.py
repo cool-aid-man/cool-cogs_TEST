@@ -37,7 +37,7 @@ import discord
 import TagScriptEngine as tse
 from redbot.core import Config, commands
 from redbot.core.utils import AsyncIter
-from redbot.core.utils.chat_formatting import pagify
+from redbot.core.utils.chat_formatting import humanize_list, pagify
 
 from ..abc import MixinMeta
 from ..blocks import ContextVariableBlock, ConverterBlock
@@ -400,10 +400,14 @@ class OwnerCommands(MixinMeta):
         alias_config.register_global(entries=[])
         all_guild_data: dict = await alias_config.all_guilds()
 
-        async for guild_data in AsyncIter(all_guild_data.values(), steps=100):
-            if not guild_data["entries"]:
+        async for guild_id, guild_data in AsyncIter(all_guild_data.items(), steps=100):
+            if not guild_data.get("entries"):
                 continue
             migrated_guilds += 1
+            # Build the whole guild's tags first, then write once. Calling
+            # Tag.initialize() per alias rewrites the guild's entire tag dict
+            # every time, which is O(n^2) config writes on a busy bot.
+            tags = []
             for alias in guild_data["entries"]:
                 tagscript = "{c:%s {args}}" % alias["command"]
                 tag = Tag(
@@ -411,17 +415,20 @@ class OwnerCommands(MixinMeta):
                     alias["name"],
                     tagscript,
                     author_id=alias["creator"],
-                    guild_id=alias["guild"],
+                    guild_id=guild_id,
                     uses=alias["uses"],
                 )
-                await tag.initialize()
-                migrated_guild_alias += 1
+                tag.add_to_cache()
+                tags.append(tag)
+            async with self.config.guild_from_id(guild_id).tags() as stored:
+                stored.update({tag.name: tag.to_dict() for tag in tags})
+            migrated_guild_alias += len(tags)
         await ctx.send(
             f"Migrated {migrated_guild_alias} aliases from {migrated_guilds} "
             "servers to tags. Moving on to global aliases.."
         )
 
-        migrated_global_alias = 0
+        global_tags = []
         async for entry in AsyncIter(await alias_config.entries(), steps=50):
             tagscript = "{c:%s {args}}" % entry["command"]
             global_tag = Tag(
@@ -431,9 +438,12 @@ class OwnerCommands(MixinMeta):
                 author_id=entry["creator"],
                 uses=entry["uses"],
             )
-            await global_tag.initialize()
-            migrated_global_alias += 1
-        await ctx.send(f"Migrated {migrated_global_alias} global aliases to tags.")
+            global_tag.add_to_cache()
+            global_tags.append(global_tag)
+        if global_tags:
+            async with self.config.tags() as stored:
+                stored.update({tag.name: tag.to_dict() for tag in global_tags})
+        await ctx.send(f"Migrated {len(global_tags)} global aliases to tags.")
 
     def parse_cc_text(self, content: str) -> str:
         output = self.custom_command_engine.process(content)
@@ -449,11 +459,13 @@ class OwnerCommands(MixinMeta):
             indices = []
             for index, response_text in enumerate(response, 1):
                 script = self.parse_cc_text(response_text)
-                tag_lines.append("{=(choice.%s):%s}" % (index, script))
+                # `choice_N`, not `choice.N` - a dot in the variable name breaks
+                # the lookup when the owner has [p]tagset dotparam enabled.
+                tag_lines.append("{=(choice_%s):%s}" % (index, script))
                 indices.append(index)
             random_block = "{#:%s}" % ",".join(str(i) for i in indices)
             tag_lines.append("{=(chosen):%s}" % random_block)
-            tag_lines.append("{choice.{chosen}}")
+            tag_lines.append("{choice_{chosen}}")
             tagscript = "\n".join(tag_lines)
         return Tag(self, name, tagscript, guild_id=guild_id, author_id=author_id)
 
@@ -480,16 +492,20 @@ class OwnerCommands(MixinMeta):
         migrated_ccs = 0
         all_guild_data: dict = await cc_config.all_guilds()
 
+        failed = []
         async for guild_id, guild_data in AsyncIter(all_guild_data.items(), steps=100):
-            if not guild_data["commands"]:
+            if not guild_data.get("commands"):
                 continue
             migrated_guilds += 1
+            tags = []
             for name, command in guild_data["commands"].items():
                 if not command:
                     continue  # some keys in custom commands config are None instead of being deleted
                 try:
                     tag = self.convert_customcommand(guild_id, name, command)
                 except Exception as exc:
+                    # Skip and report at the end rather than aborting the run
+                    # half-done with no way to resume.
                     log.exception(
                         "An exception occured while converting custom command %s (%r) from guild %s",
                         name,
@@ -497,12 +513,18 @@ class OwnerCommands(MixinMeta):
                         guild_id,
                         exc_info=exc,
                     )
-                    return await ctx.send(
-                        f"An exception occured while converting custom command `{name}` from "
-                        f"server {guild_id}. Check your logs for more details and report this to the cog author."
-                    )
-                await tag.initialize()
-                migrated_ccs += 1
-        await ctx.send(
-            f"Migrated {migrated_ccs} custom commands from {migrated_guilds} servers to tags."
-        )
+                    failed.append(f"`{name}` (server {guild_id})")
+                    continue
+                tag.add_to_cache()
+                tags.append(tag)
+            # One config write per guild, not one per command.
+            async with self.config.guild_from_id(guild_id).tags() as stored:
+                stored.update({tag.name: tag.to_dict() for tag in tags})
+            migrated_ccs += len(tags)
+        message = f"Migrated {migrated_ccs} custom commands from {migrated_guilds} servers to tags."
+        if failed:
+            message += (
+                f"\n{len(failed)} could not be converted and were skipped: "
+                f"{humanize_list(failed[:10])}. Check your logs and report this to the cog author."
+            )
+        await ctx.send(message)

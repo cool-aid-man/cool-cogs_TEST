@@ -177,7 +177,7 @@ class Commands(MixinMeta):
         `[p]tags`
         """
         guild = ctx.guild
-        path = self.guild_tag_cache[guild.id] if guild else self.global_tag_cache
+        path = self.guild_tag_cache.get(guild.id, {}) if guild else self.global_tag_cache
         if not path:
             return await ctx.send(
                 "This server has no tags." if guild else "No global tags have been added."
@@ -665,7 +665,7 @@ class Commands(MixinMeta):
         await self.config.guild(ctx.guild).set(data)
         # Drop the old cache entries (and their cooldowns) so tags absent from
         # the backup don't linger as invokable "ghosts" until the next restart.
-        for tag in set(self.guild_tag_cache[ctx.guild.id].values()):
+        for tag in set(self.guild_tag_cache.get(ctx.guild.id, {}).values()):
             tag.remove_from_cache()
         await self.initialize()
         await ctx.tick()
