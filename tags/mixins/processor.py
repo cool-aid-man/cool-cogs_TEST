@@ -164,6 +164,7 @@ class Processor(MixinMeta):
             ReplyBlock(),
             ReactBlock(),
         ]
+        custom_blocks: List[tse.Block] = [block() for block in await self.compile_blocks(data)]
         # The variable getters must come LAST. `LooseVariableGetterBlock` accepts
         # every declaration, and the interpreter takes the first block that
         # returns a value - so anything registered after it loses to a variable
@@ -181,17 +182,9 @@ class Processor(MixinMeta):
             tse.AsyncInterpreter if data["async_enabled"] else tse.Interpreter
         )
         self.async_enabled = data["async_enabled"]
-        # Assign the engine BEFORE compiling stored custom blocks. Compiling
-        # runs owner-supplied code that can raise, and if that happened before
-        # this assignment the cog would be left with no engine at all - every
-        # tag then failing with AttributeError. This way a bad custom block
-        # costs you that block, not the whole interpreter.
         self.engine: Union[tse.AsyncInterpreter, tse.Interpreter] = interpreter(
-            tse_blocks + tag_blocks + variable_blocks
+            tse_blocks + tag_blocks + custom_blocks + variable_blocks
         )
-        # Custom blocks are real blocks, so they belong ahead of the getters too.
-        for block in await self.compile_blocks(data):
-            self.engine.blocks.insert(len(self.engine.blocks) - len(variable_blocks), block())
 
     @commands.Cog.listener()
     async def on_command_error(
