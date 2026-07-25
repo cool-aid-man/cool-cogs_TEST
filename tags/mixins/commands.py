@@ -29,7 +29,7 @@ import re
 import time
 import types
 from collections import Counter
-from typing import Any, Dict, Final, List, Optional, Pattern, Union
+from typing import Any, Dict, Final, List, Optional, Pattern, Tuple, Union
 
 import discord
 import orjson
@@ -159,7 +159,12 @@ class Commands(MixinMeta):
             if response is True:
                 await ctx.send(e)
         else:
-            seed = {"args": tse.StringAdapter(args)}
+            # escape=True matters: the interpreter re-reads each block's text
+            # after its inner blocks are substituted, so an unescaped "(" or
+            # ")" in user input corrupts the *enclosing* block's parsing. The
+            # classic symptom is `{if({args}==1):yes|no}` invoked with "("
+            # dumping the raw tagscript into the channel instead of answering.
+            seed = {"args": tse.StringAdapter(args, escape=True)}
             await self.process_tag(ctx, _tag, seed_variables=seed)
 
     @commands.bot_has_permissions(embed_links=True)
@@ -236,6 +241,39 @@ class Commands(MixinMeta):
 
         tag = Tag(self, tag_name, tagscript, **kwargs)
         await ctx.send(await tag.initialize())
+
+    @staticmethod
+    def _validate_backup(data: Any, *, allowed_keys: Tuple[str, ...]) -> Dict[str, Any]:
+        """
+        Sanity-check a restore payload before it replaces live config.
+
+        The only thing gating a restore is the attachment *filename*, which
+        anyone can fake - the file need not have come from this bot. Writing it
+        through unchecked lets a malformed entry reach `Tag.from_dict`, which
+        does `data["tag"]` and raises KeyError inside `initialize()`, leaving
+        the tag cache half-rebuilt.
+        """
+        if not isinstance(data, dict):
+            raise commands.UserFeedbackCheckFailure(
+                "That backup file isn't a JSON object, so nothing was restored."
+            )
+        if unknown := set(data) - set(allowed_keys):
+            raise commands.UserFeedbackCheckFailure(
+                "That backup file has unexpected keys ({}), so nothing was restored.".format(
+                    humanize_list([inline(str(key)) for key in sorted(unknown)])
+                )
+            )
+        tags = data.get("tags", {})
+        if not isinstance(tags, dict):
+            raise commands.UserFeedbackCheckFailure(
+                "The `tags` entry in that backup isn't an object, so nothing was restored."
+            )
+        for name, tag in tags.items():
+            if not isinstance(tag, dict) or not isinstance(tag.get("tag"), str):
+                raise commands.UserFeedbackCheckFailure(
+                    f"The backup entry for `{name}` is malformed, so nothing was restored."
+                )
+        return data
 
     async def delete_tag(self, ctx: commands.Context, tag: Tag) -> None:
         prefix = tag.name_prefix
@@ -627,6 +665,7 @@ class Commands(MixinMeta):
             raise commands.UserFeedbackCheckFailure(
                 "That backup file is not valid JSON, so nothing was restored.",
             )
+        data = self._validate_backup(data, allowed_keys=("tags", "max_tags_limit"))
         await self.config.guild(ctx.guild).set(data)
         # Drop the old cache entries (and their cooldowns) so tags absent from
         # the backup don't linger as invokable "ghosts" until the next restart.
@@ -767,6 +806,18 @@ class Commands(MixinMeta):
             raise commands.UserFeedbackCheckFailure(
                 "That backup file is not valid JSON, so nothing was restored.",
             )
+        data = self._validate_backup(
+            data,
+            allowed_keys=(
+                "tags",
+                "blocks",
+                "async_enabled",
+                "dot_parameter",
+                "send_response_first",
+                "command_limit",
+                "max_tags_limit",
+            ),
+        )
         await self.config.set(data)
         # Drop the old cache entries (and their cooldowns) so tags absent from
         # the backup don't linger as invokable "ghosts" until the next restart.
