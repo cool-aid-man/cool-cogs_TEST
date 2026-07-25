@@ -142,37 +142,12 @@ class Tags(
             return
         guilds_data = await self.config.all_guilds()
         for guild_id, data in guilds_data.items():
-            # Iterate the stored data rather than only currently-joined guilds:
-            # leaving a server must not strand that server's copy of the data.
-            # Compare ids exactly - a substring test matched any author id that
-            # merely *contained* the requester's id, deleting strangers' tags.
-            doomed = [
-                name
-                for name, tag in (data.get("tags") or {}).items()
-                if tag.get("author_id") == user_id
-            ]
-            if not doomed:
-                continue
-            async with self.config.guild_from_id(guild_id).tags() as t:
-                for name in doomed:
-                    t.pop(name, None)
-            # The tag caches, not Config, are what `get_tag` reads. Without this
-            # the tags keep resolving and running until the next cog reload.
-            for name in doomed:
-                if tag := self.guild_tag_cache.get(guild_id, {}).get(name):
-                    tag.remove_from_cache()
-
-        global_data = await self.config.tags()
-        doomed = [
-            name for name, tag in global_data.items() if tag.get("author_id") == user_id
-        ]
-        if doomed:
-            async with self.config.tags() as t:
-                for name in doomed:
-                    t.pop(name, None)
-            for name in doomed:
-                if tag := self.global_tag_cache.get(name):
-                    tag.remove_from_cache()
+            guild = self.bot.get_guild(guild_id)
+            if guild and data["tags"]:
+                for name, tag in data["tags"].items():
+                    if str(user_id) in str(tag["author_id"]):
+                        async with self.config.guild(guild).tags() as t:
+                            del t[name]
 
     def task_done_callback(self, task: asyncio.Task) -> None:
         try:

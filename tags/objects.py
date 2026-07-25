@@ -263,9 +263,7 @@ class Tag:
             timestamp=self.created_at,
         ).set_footer(text="Created at")
         if self.guild_id:
-            # A guild with no icon has `icon is None`, so this must not chain
-            # straight through to `.url`.
-            e.set_author(name=ctx.guild, icon_url=getattr(ctx.guild.icon, "url", None))
+            e.set_author(name=ctx.guild, icon_url=ctx.guild.icon.url)
         else:
             e.set_author(name=ctx.me, icon_url=ctx.me.display_avatar.url)
         return e
