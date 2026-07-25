@@ -224,7 +224,11 @@ class Commands(MixinMeta):
             guild = ctx.guild
             tag = self.get_tag(guild, tag_name, check_global=False)
             kwargs["guild_id"] = guild.id
-        await self.validate_tag_count(guild)
+        # Only enforce the cap when actually adding one - overwriting an
+        # existing tag doesn't change the count, and blocking it at the limit
+        # left no way to edit your way back under.
+        if not tag:
+            await self.validate_tag_count(guild)
 
         if tag:
             tag_prefix = tag.name_prefix
@@ -583,7 +587,10 @@ class Commands(MixinMeta):
         for page in pagify(tagscript, page_length=1024):
             e.add_field(name="Input", value=page, inline=False)
         if actions:
-            e.add_field(name="Actions", value=actions, inline=False)
+            # Pagified like the others: a raw actions dict easily passes the
+            # 1024-char field limit and made the whole embed fail to send.
+            for page in pagify(str(actions), page_length=1024):
+                e.add_field(name="Actions", value=page, inline=False)
         if output.variables:
             variables = "\n".join(
                 f"`{name}`: {type(adapter).__name__}" for name, adapter in output.variables.items()

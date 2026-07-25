@@ -51,14 +51,16 @@ class MixinMeta(ABC):
     session: ClientSession
     engine: Union[tse.AsyncInterpreter, tse.Interpreter]
 
+    # Declared here for type checkers; assigned in Tags.__init__.
+    guild_tag_cache: defaultdict[int, Dict[str, Tag]]
+    global_tag_cache: Dict[str, Tag]
+    dot_parameter: Optional[bool]
+    async_enabled: Optional[bool]
+    send_response_first: Optional[bool]
+    command_limit: Optional[int]
+
     def __init__(self, *_args: Any) -> None:
         super().__init__(*_args)
-        self.guild_tag_cache: defaultdict[int, Dict[str, Tag]]
-        self.global_tag_cache: Dict[str, Tag]
-        self.dot_parameter: Optional[bool]
-        self.async_enabled: Optional[bool]
-        self.send_response_first: Optional[bool]
-        self.command_limit: Optional[int]
 
     @classmethod
     @abstractmethod

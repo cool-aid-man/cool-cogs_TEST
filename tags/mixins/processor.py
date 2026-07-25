@@ -30,7 +30,8 @@ import logging
 import re
 import time
 from copy import copy
-from typing import Any, Coroutine, Dict, List, Optional, Set, Type, Union
+from functools import partial
+from typing import Any, Awaitable, Callable, Coroutine, Dict, List, Optional, Set, Type, Union
 
 import discord
 import TagScriptEngine as tse
@@ -335,7 +336,14 @@ class Processor(MixinMeta):
             await self._inject_banners(ctx, seed)
         seed_variables.update(seed)
 
-        output = await tag.run(seed_variables, **kwargs)
+        try:
+            output = await tag.run(seed_variables, **kwargs)
+        except tse.WorkloadExceededError:
+            log.warning("Tag %r exceeded the workload limit.", tag.name)
+            await ctx.send(
+                "This tag produced too much output while running and was stopped."
+            )
+            return
         # Persisting `uses` on every invocation is a config write per use on a
         # busy guild; batch it every USES_PERSIST_INTERVAL uses instead.
         if tag.uses % self.USES_PERSIST_INTERVAL == 0:
@@ -517,24 +525,31 @@ class Processor(MixinMeta):
     ) -> None:
         # Run the commands one after another, in the order they appeared in the
         # tagscript, letting each finish before the next starts. Any {sleep}
-        # blocks are woven in at the position they were written, as plain
-        # awaitables in the same sequence.
+        # blocks are woven in at the position they were written.
+        #
+        # Factories, not coroutines: creating them all up front means anything
+        # after a failure is never awaited, which leaks the object and logs
+        # "coroutine was never awaited".
         sleeps = sleeps or []
-        awaitables: List[Coroutine[Any, Any, None]] = []
+        steps: List[Callable[[], Awaitable[Any]]] = []
         for index, message in enumerate(messages):
-            awaitables.extend(self._sleeps_at(sleeps, index))
-            awaitables.append(self.process_command(message, silent, reply, overrides))
+            steps.extend(self._sleeps_at(sleeps, index))
+            steps.append(partial(self.process_command, message, silent, reply, overrides))
         # Anything recorded after the final command block - including every
         # sleep in a tag that has no command blocks at all.
-        awaitables.extend(self._sleeps_at(sleeps, len(messages), trailing=True))
-        await tse.SequentialGather(*awaitables)
+        steps.extend(self._sleeps_at(sleeps, len(messages), trailing=True))
+        for position, step in enumerate(steps):
+            if position:
+                # Space out consecutive steps to avoid rate-limit bursts.
+                await asyncio.sleep(0.10)
+            await step()
 
     @staticmethod
     def _sleeps_at(
         sleeps: List[Dict[str, Any]], index: int, *, trailing: bool = False
-    ) -> List[Coroutine[Any, Any, None]]:
+    ) -> List[Callable[[], Awaitable[Any]]]:
         return [
-            asyncio.sleep(sleep["seconds"])
+            partial(asyncio.sleep, sleep["seconds"])
             for sleep in sleeps
             if (sleep["index"] >= index if trailing else sleep["index"] == index)
         ]

@@ -40,14 +40,15 @@ from redbot.core.bot import Red
 from redbot.core.config import Config
 from redbot.core.utils import AsyncIter
 from redbot.core.utils.chat_formatting import humanize_list
+import TagScriptEngine as tse
 from TagScriptEngine import __version__ as tse_version
 
 from .abc import CompositeMetaClass
 from .dashboard import DashboardMixin
-from .errors import MissingTagPermissions, TagCharacterLimitReached
+from .errors import MissingTagPermissions, TagCharacterLimitReached, TagWorkloadExceeded
 from .mixins import Commands, OwnerCommands, Processor
 from .objects import Tag
-from .utils import DEFAULT_COMMAND_LIMIT, RequesterType
+from .utils import DEFAULT_COMMAND_LIMIT, MAX_TAGSCRIPT_WORKLOAD, RequesterType
 
 log: logging.Logger = logging.getLogger("red.coolaid.tags")
 
@@ -272,9 +273,14 @@ class Tags(
         length = len(tagscript)
         if length > TAGSCRIPT_LIMIT:
             raise TagCharacterLimitReached(TAGSCRIPT_LIMIT, length)
-        output = self.engine.process(tagscript)
-        if self.async_enabled:
-            output = await output
+        # charlimit here too: this runs the script at creation time, so an
+        # amplifying tag would otherwise stall the bot before it is even saved.
+        try:
+            output = self.engine.process(tagscript, charlimit=MAX_TAGSCRIPT_WORKLOAD)
+            if self.async_enabled:
+                output = await output
+        except tse.WorkloadExceededError as error:
+            raise TagWorkloadExceeded(MAX_TAGSCRIPT_WORKLOAD) from error
         is_owner = await self.bot.is_owner(ctx.author)
         if is_owner:
             return True

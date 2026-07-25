@@ -53,6 +53,13 @@ MAX_COMMAND_LIMIT: Final[int] = 10
 # budget rather than each block getting its own.
 MAX_TAG_SLEEP_SECONDS: Final[float] = 10.0
 
+# Total characters the interpreter may produce while processing one tag. A real
+# tag's whole output is a 2000-char message, a 6000-char embed or a 4000-char
+# component layout, so this is ~10-25x headroom - but it stops the pathological
+# `{=(a):<5000 chars>}{a}{a}{a}...` case, which otherwise builds megabytes and
+# blocks the event loop for seconds.
+MAX_TAGSCRIPT_WORKLOAD: Final[int] = 100_000
+
 RequesterType: TypeAlias = Literal["discord_deleted_user", "owner", "user", "user_strict"]
 
 

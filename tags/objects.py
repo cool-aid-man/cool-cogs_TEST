@@ -35,6 +35,7 @@ from redbot.core.config import Group
 from redbot.core.utils.chat_formatting import box, humanize_list, humanize_number, inline, pagify
 
 from .errors import TagAliasError
+from .utils import MAX_TAGSCRIPT_WORKLOAD
 
 if TYPE_CHECKING:
     from .core import Tags
@@ -140,6 +141,7 @@ class Tag:
         output = cog.engine.process(
             self.tagscript,
             seed_variables,
+            charlimit=MAX_TAGSCRIPT_WORKLOAD,
             dot_parameter=cog.dot_parameter,
             cooldown_key=self.cooldown_key,
             **kwargs,

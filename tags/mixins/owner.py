@@ -87,10 +87,26 @@ class OwnerCommands(MixinMeta):
 
     async def compile_blocks(self, data: Optional[Dict] = None) -> List[tse.Block]:
         blocks = []
+        failed = []
         blocks_data = data["blocks"] if data else await self.config.blocks()
-        for block_code in blocks_data.values():
-            block = self.compile_block(block_code)
-            blocks.append(block)
+        for name, block_code in blocks_data.items():
+            # Isolate each block: without this one stale block raises here, the
+            # engine is never built, and *every* tag on the bot stops working
+            # with only a log line to explain it.
+            try:
+                blocks.append(self.compile_block(block_code))
+            except Exception as exc:
+                log.exception("Failed to compile the custom block %r.", name, exc_info=exc)
+                failed.append(name)
+        if failed:
+            self.create_task(
+                self.bot.send_to_owners(
+                    "The Tags cog could not compile {} custom block(s) and loaded without "
+                    "{}. Check your logs for the traceback.".format(
+                        len(failed), humanize_list([f"`{name}`" for name in failed])
+                    )
+                )
+            )
         return blocks
 
     def compile_block(self, code: str) -> tse.Block:
