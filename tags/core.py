@@ -142,10 +142,9 @@ class Tags(
             return
         guilds_data = await self.config.all_guilds()
         for guild_id, data in guilds_data.items():
-            # Iterate the stored data rather than only currently-joined guilds:
-            # leaving a server must not strand that server's copy of the data.
-            # Compare ids exactly - a substring test matched any author id that
-            # merely *contained* the requester's id, deleting strangers' tags.
+            # Iterate stored data, not joined guilds, so leaving a server does
+            # not strand its data. Compare ids exactly: a substring test matched
+            # any author id merely *containing* the requester's.
             doomed = [
                 name
                 for name, tag in (data.get("tags") or {}).items()
@@ -156,8 +155,8 @@ class Tags(
             async with self.config.guild_from_id(guild_id).tags() as t:
                 for name in doomed:
                     t.pop(name, None)
-            # The tag caches, not Config, are what `get_tag` reads. Without this
-            # the tags keep resolving and running until the next cog reload.
+            # `get_tag` reads the cache, not Config - without this the tags keep
+            # working until the next reload.
             for name in doomed:
                 if tag := self.guild_tag_cache.get(guild_id, {}).get(name):
                     tag.remove_from_cache()

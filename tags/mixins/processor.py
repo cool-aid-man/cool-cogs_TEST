@@ -95,10 +95,10 @@ class Processor(MixinMeta):
         self._banner_cache: Dict[int, tuple] = {}
         # Tags whose `uses` counter has unpersisted increments.
         self._dirty_tags: Set[Tag] = set()
-        # Per-invoker throttle on banner *fetches* (cache misses only). Cache
-        # hits never consume this, so re-reading a cached banner is unlimited.
+        # Per-invoker throttle on banner *fetches* (cache misses only), taken
+        # once per invocation. Cache hits never consume it.
         self._banner_cooldown: commands.CooldownMapping = commands.CooldownMapping.from_cooldown(
-            1, 10.0, commands.BucketType.user
+            2, 10.0, commands.BucketType.user
         )
 
         with contextlib.suppress(ValueError, TypeError, RuntimeError):
@@ -165,13 +165,10 @@ class Processor(MixinMeta):
             ReactBlock(),
         ]
         custom_blocks: List[tse.Block] = [block() for block in await self.compile_blocks(data)]
-        # The variable getters must come LAST. `LooseVariableGetterBlock` accepts
-        # every declaration, and the interpreter takes the first block that
-        # returns a value - so anything registered after it loses to a variable
-        # of the same name. With the getters at the end, a real block always
-        # wins and `{=(upper):zzz}{upper(hi)}` returns HI rather than zzz.
-        # `ShortCutRedirectBlock` rewrites `{1}` into an `args` lookup and then
-        # defers, so it has to sit immediately before the getters (and after
+        # Getters go LAST: LooseVariableGetterBlock accepts every declaration and
+        # the interpreter takes the first block that returns a value, so anything
+        # after it loses to a same-named variable. ShortCutRedirectBlock rewrites
+        # `{1}` then defers, so it sits just before them (and after
         # FiftyFiftyBlock, whose `50`/`5050` names are also digits).
         variable_blocks: List[tse.Block] = [
             tse.ShortCutRedirectBlock("args"),
@@ -272,14 +269,9 @@ class Processor(MixinMeta):
                 adapters.append((adapter, member.id))
         if not adapters:
             return
-        # One fetch budget per invocation, not per user. What is worth rate
-        # limiting is this invoker's ability to make the bot hit the REST API;
-        # keying the bucket on the *fetched* user instead would let one person
-        # make unlimited distinct uncached calls, since every new id is a fresh
-        # bucket. Cache hits never consume the budget, so it is only taken when
-        # a lookup would actually go out to Discord - which also means a tag
-        # using both {author(banner)} and {target(banner)} is no longer
-        # throttled on its second lookup.
+        # One budget per invocation, not per user: keying on the *fetched* user
+        # would let one invoker make unlimited distinct uncached API calls,
+        # since every new id is a fresh bucket. Only taken on a cache miss.
         needs_fetch = any(not self._banner_is_fresh(user_id) for _, user_id in adapters)
         may_fetch = self._take_banner_budget(ctx) if needs_fetch else False
         for adapter, user_id in adapters:
@@ -300,10 +292,8 @@ class Processor(MixinMeta):
         self, ctx: commands.Context, user_id: int, *, may_fetch: bool = True
     ) -> Optional[str]:
         # Returns the banner url ("" if the user has none), or None if it could
-        # not be resolved this run. A fresh cache hit is free - it never touches
-        # the cooldown or the API. On a miss, `may_fetch` says whether the
-        # caller already paid for this invocation's fetch budget; if not, the
-        # last-known (stale) url is served instead, or None if there is none.
+        # not be resolved. `may_fetch` says whether the caller already paid this
+        # invocation's budget; without it, a stale url is served instead.
         now = time.monotonic()
         cached = self._banner_cache.get(user_id)
         if cached is not None and now - cached[0] < self.BANNER_CACHE_TTL:
@@ -621,8 +611,7 @@ class Processor(MixinMeta):
 
     @staticmethod
     def _author_roles(ctx: commands.Context) -> List[discord.Role]:
-        # Tags are invokable in DMs (see message_eligible_as_tag), where
-        # ctx.author is a User and has no `roles` at all.
+        # Tags are invokable in DMs, where ctx.author is a User with no `roles`.
         return getattr(ctx.author, "roles", [])
 
     async def validate_requires(self, ctx: commands.Context, requires: Dict[str, Any]) -> None:

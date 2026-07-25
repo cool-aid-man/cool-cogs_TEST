@@ -159,11 +159,9 @@ class Commands(MixinMeta):
             if response is True:
                 await ctx.send(e)
         else:
-            # escape=True matters: the interpreter re-reads each block's text
-            # after its inner blocks are substituted, so an unescaped "(" or
-            # ")" in user input corrupts the *enclosing* block's parsing. The
-            # classic symptom is `{if({args}==1):yes|no}` invoked with "("
-            # dumping the raw tagscript into the channel instead of answering.
+            # escape=True: the interpreter re-reads a block's text after its
+            # inner blocks are substituted, so an unescaped "(" or ")" in user
+            # input corrupts the enclosing block and leaks the raw tagscript.
             seed = {"args": tse.StringAdapter(args, escape=True)}
             await self.process_tag(ctx, _tag, seed_variables=seed)
 
@@ -247,11 +245,9 @@ class Commands(MixinMeta):
         """
         Sanity-check a restore payload before it replaces live config.
 
-        The only thing gating a restore is the attachment *filename*, which
-        anyone can fake - the file need not have come from this bot. Writing it
-        through unchecked lets a malformed entry reach `Tag.from_dict`, which
-        does `data["tag"]` and raises KeyError inside `initialize()`, leaving
-        the tag cache half-rebuilt.
+        Only the attachment *filename* gates a restore, and anyone can fake it.
+        Unchecked, a malformed entry reaches `Tag.from_dict` and raises KeyError
+        inside `initialize()`, leaving the tag cache half-rebuilt.
         """
         if not isinstance(data, dict):
             raise commands.UserFeedbackCheckFailure(
