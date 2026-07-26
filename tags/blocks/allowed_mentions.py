@@ -95,7 +95,9 @@ class AllowedMentionsBlock(Block):
             "allowed_mentions"
         )
         if actions:
-            return None
+            # First one wins, but still consume it - None would echo the raw
+            # block into the message.
+            return ""
         if not (param := ctx.verb.parameter):
             ctx.response.actions["allowed_mentions"] = {
                 "mentions": True,
