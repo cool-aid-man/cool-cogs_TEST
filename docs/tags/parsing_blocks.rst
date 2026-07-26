@@ -113,4 +113,5 @@ Reply Block
 Allowed Mentions Block
 ^^^^^^^^^^^^^^^^^^^^^^
 
-.. autoclass:: tags.blocks.AllowedMentionsBlock
+.. Lives in the engine, not the cog - the cog's duplicate copy was removed.
+.. autoclass:: TagScriptEngine.AllowedMentionsBlock
