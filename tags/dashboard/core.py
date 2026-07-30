@@ -82,7 +82,9 @@ class DashboardMixin(MixinMeta):
         # tag.name only, otherwise the deletion loop below would see alias keys
         # missing from the form and delete perfectly healthy tags.
         if guild is not None:
-            cache = self.guild_tag_cache[guild.id]
+            # .get, not [] - guild_tag_cache is a defaultdict, and indexing it on
+            # a read creates an empty entry for every guild whose page is opened.
+            cache = self.guild_tag_cache.get(guild.id, {})
         else:
             cache = self.global_tag_cache
         existing_tags: Dict[str, Tag] = {tag.name: tag for tag in cache.values()}
@@ -144,10 +146,13 @@ class DashboardMixin(MixinMeta):
             html_form.append("    <div class='row mb-3'>")
             if i > 0:
                 html_form.append("        <hr class='horizontal dark' />")
+            # maxlength on the script field too, so an existing row gives the
+            # browser the same limit the JS-built row and the validator use.
             tag_form.tag_name.render_kw, tag_form.tagscript.render_kw = {
                 "class": "form-control form-control-default",
             }, {
                 "class": "form-control form-control-default",
+                "maxlength": TAGSCRIPT_LIMIT,
             }
             html_form.extend(
                 [
@@ -188,6 +193,7 @@ class DashboardMixin(MixinMeta):
                 "source": WEB_CONTENT,
                 "tags_form": tags_form_str,
                 "tags_form_length": len(tags_form.tags.default),
+                "tagscript_limit": TAGSCRIPT_LIMIT,
             },
         }
 

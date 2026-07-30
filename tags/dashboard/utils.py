@@ -35,6 +35,9 @@ def get_tags_cog(
     )
 
 
+# `tagscript_limit` is supplied via the web_content dict rather than hardcoded:
+# the JS-built row and the server-rendered field must agree with the wtforms
+# Length validator, or a new tag is silently truncated by the browser.
 WEB_CONTENT: Final[
     str
 ] = """
@@ -60,7 +63,7 @@ WEB_CONTENT: Final[
                 </div>
                 <div class="col-md-7">
                     <div class="form-group">
-                        <textarea class="form-control form-control-default markdown-text-area-field markdown-text-area-field-toolbar-disabled" id="tags_form_tags-${tag_index}-tagscript" maxlength="1700" name="tags_form_tags-${tag_index}-tagscript" required rows="4" placeholder="Command"></textarea>
+                        <textarea class="form-control form-control-default markdown-text-area-field markdown-text-area-field-toolbar-disabled" id="tags_form_tags-${tag_index}-tagscript" maxlength="{{ tagscript_limit }}" name="tags_form_tags-${tag_index}-tagscript" required rows="4" placeholder="Script"></textarea>
                     </div>
                 </div>
                 <div class="col-md-12 d-flex justify-content-end align-items-center">
