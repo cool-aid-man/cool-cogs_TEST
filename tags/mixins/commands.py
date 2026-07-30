@@ -294,6 +294,20 @@ class Commands(MixinMeta):
                 )
         return data
 
+    async def rename_tag(self, ctx: commands.Context, tag: Tag, new_name: str) -> None:
+        prefix = tag.name_prefix
+        msg = (
+            f"Are you sure you want to rename {prefix.lower()} `{tag}` to `{new_name}`?\n"
+            f"It keeps its **{tag.uses}** uses, its aliases and its creation date - "
+            "only the name it is invoked by changes."
+        )
+        confirmed = await ConfirmationView.confirm(
+            ctx, msg, cancel_message=f"{prefix} rename cancelled."
+        )
+        if not confirmed:
+            return
+        await ctx.send(await tag.rename(new_name))
+
     async def delete_tag(self, ctx: commands.Context, tag: Tag) -> None:
         prefix = tag.name_prefix
         msg = f"Are you sure you want to permanently delete {prefix.lower()} `{tag}`?"
@@ -380,6 +394,29 @@ class Commands(MixinMeta):
         `tag unalias donate donation`
         """
         await ctx.send(await tag.remove_alias(alias))
+
+    @commands.mod_or_permissions(manage_guild=True)
+    @tag.command("rename")
+    async def tag_rename(
+        self,
+        ctx: commands.Context,
+        tag: GuildTagConverter,
+        new_name: TagName(check_global=False),
+    ):
+        """
+        Rename a tag.
+
+        The tag keeps its uses, aliases, author and creation date - only the name
+        it is invoked by changes. Use `[p]tag alias` instead if you want the tag
+        to answer to both names.
+
+        The new name is rejected if it is already a command, or an existing tag
+        or alias.
+
+        **Example:**
+        `[p]tag rename donate donation`
+        """
+        await self.rename_tag(ctx, tag, new_name)
 
     @commands.mod_or_permissions(manage_guild=True)
     @tag.command("edit", aliases=["e"])
@@ -748,6 +785,16 @@ class Commands(MixinMeta):
         self, ctx: commands.Context, tag: GlobalTagConverter, alias: TagName(allow_named_tags=True)
     ):
         await ctx.send(await tag.remove_alias(alias))
+
+    @tag_global.command("rename")
+    @copy_doc(tag_rename)
+    async def tag_global_rename(
+        self,
+        ctx: commands.Context,
+        tag: GlobalTagConverter,
+        new_name: TagName(global_priority=True),
+    ):
+        await self.rename_tag(ctx, tag, new_name)
 
     @tag_global.command("edit", aliases=["e"])
     @copy_doc(tag_edit)
