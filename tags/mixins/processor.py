@@ -387,11 +387,14 @@ class Processor(MixinMeta):
             if actions.get("commands"):
                 for command in actions["commands"]:
                     split = command.split()
-                    if not split:  # e.g. {c: } — a whitespace-only payload
-                        continue
-                    if split[0] == "invoketag":
+                    if split and split[0] == "invoketag":
                         await ctx.send("Tag looping isn't allowed.")
                         return
+                    # A whitespace-only payload (`{c: }`) is queued anyway rather
+                    # than skipped: {sleep} records its position as an index into
+                    # this list, so dropping an entry here shifted every later
+                    # sleep. process_command's `not ctx.valid` guard makes the
+                    # prefix-only message a no-op.
                     new = copy(ctx.message)
                     new.content = ctx.prefix + command
                     command_messages.append(new)

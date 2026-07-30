@@ -166,7 +166,10 @@ class Tag:
 
     def remove_from_cache(self) -> None:
         path = self.cache_path
-        del path[self.name]
+        # pop, not del: cache teardown must not be the thing that fails. A tag
+        # removed twice (delete then a data-deletion sweep, or a restore) would
+        # raise here and abandon the rest of the cleanup.
+        path.pop(self.name, None)
         for alias in self.aliases:
             try:
                 del path[alias]

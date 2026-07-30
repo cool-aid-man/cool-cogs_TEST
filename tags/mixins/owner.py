@@ -132,14 +132,12 @@ class OwnerCommands(MixinMeta):
     async def tagsettings(self, ctx: commands.Context):
         """Manage Tags cog settings."""
 
-    @commands.guild_only()
     @tagsettings.command("settings")
     async def tagsettings_settings(self, ctx: commands.Context):
         """
         View Tags settings.
         """
         data = await self.config.all()
-        guild_data = await self.config.guild(ctx.guild).all()
         description = [
             f"**AsyncInterpreter**: `{data['async_enabled']}`",
             f"**Dot Parameter Parsing**: `{data['dot_parameter']}`",
@@ -147,8 +145,14 @@ class OwnerCommands(MixinMeta):
             f"**Command Block Limit**: `{data['command_limit']}`",
             f"**Custom Blocks**: `{len(data['blocks'])}`",
             f"**Global Limit**: `{data['max_tags_limit']}`",
-            f"**Guild Limit**: `{guild_data['max_tags_limit']} (ID: {ctx.guild.id})`",
         ]
+        # Not guild_only: an owner can run every other tagset command in DMs, so
+        # they can read the settings there too - just without the guild row.
+        if ctx.guild is not None:
+            guild_data = await self.config.guild(ctx.guild).all()
+            description.append(
+                f"**Guild Limit**: `{guild_data['max_tags_limit']} (ID: {ctx.guild.id})`"
+            )
         embed = discord.Embed(
             title="Tags Settings",
             color=await ctx.embed_color(),

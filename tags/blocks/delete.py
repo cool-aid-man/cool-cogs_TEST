@@ -61,6 +61,9 @@ class DeleteBlock(Block):
         if ctx.verb.parameter is None:
             value = True
         else:
-            value = helper_parse_if(ctx.verb.parameter)
+            # `or False`, so an empty or unparseable parameter stores a real bool.
+            # helper_parse_if returns None for both, and the processor's
+            # `delete is False` gate then silently swallowed {reactu}.
+            value = helper_parse_if(ctx.verb.parameter) or False
         ctx.response.actions["delete"] = value
         return ""

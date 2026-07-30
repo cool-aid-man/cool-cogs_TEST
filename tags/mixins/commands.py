@@ -49,9 +49,9 @@ from ..converters import (
     TagScriptConverter,
 )
 from ..docs import BLOCKS
-from ..errors import TagFeedbackError
+from ..errors import TagFeedbackError, TagWorkloadExceeded
 from ..objects import Tag
-from ..utils import chunks, menu
+from ..utils import MAX_TAGSCRIPT_WORKLOAD, chunks, menu
 from ..views import ConfirmationView
 
 TAG_RE: Pattern[str] = re.compile(r"(?i)(\[p\])?\btag'?s?\b")
@@ -272,6 +272,25 @@ class Commands(MixinMeta):
             if not isinstance(tag, dict) or not isinstance(tag.get("tag"), str):
                 raise commands.UserFeedbackCheckFailure(
                     f"The backup entry for `{name}` is malformed, so nothing was restored."
+                )
+            # `created_at` reaches datetime.fromtimestamp and `aliases` gets
+            # iterated by add_to_cache, both after config was already replaced.
+            created_at = tag.get("created_at")
+            if created_at is not None and (
+                isinstance(created_at, bool) or not isinstance(created_at, (int, float))
+            ):
+                raise commands.UserFeedbackCheckFailure(
+                    f"The backup entry for `{name}` has an invalid `created_at`, "
+                    "so nothing was restored."
+                )
+            aliases = tag.get("aliases")
+            if aliases is not None and (
+                not isinstance(aliases, list)
+                or not all(isinstance(alias, str) for alias in aliases)
+            ):
+                raise commands.UserFeedbackCheckFailure(
+                    f"The backup entry for `{name}` has invalid `aliases`, "
+                    "so nothing was restored."
                 )
         return data
 
@@ -568,11 +587,21 @@ class Commands(MixinMeta):
         """
         start = time.monotonic()
         seed = self.get_seed_from_context(ctx)
-        output = self.engine.process(
-            tagscript, seed_variables=seed, dot_parameter=self.dot_parameter
-        )
-        if self.async_enabled:
-            output = await output
+        # charlimit like every other entry point (Tag.run, validate_tagscript):
+        # this is the command used to test a script before storing it, so it must
+        # not be more permissive than the stored path.
+        try:
+            output = self.engine.process(
+                tagscript,
+                seed_variables=seed,
+                charlimit=MAX_TAGSCRIPT_WORKLOAD,
+                dot_parameter=self.dot_parameter,
+            )
+            if self.async_enabled:
+                output = await output
+        except tse.WorkloadExceededError:
+            await ctx.send(str(TagWorkloadExceeded(MAX_TAGSCRIPT_WORKLOAD)))
+            return
         end = time.monotonic()
         actions = output.actions
 

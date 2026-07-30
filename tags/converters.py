@@ -53,6 +53,11 @@ class TagName(TagSearcher, commands.Converter[str]):
         super().__init__(**kwargs)
 
     async def convert(self, ctx: commands.Context, argument: str) -> str:
+        # Normalise first: the checks below must run against the name that will
+        # actually be stored, or `tag add "pi ng"` slips past a check that
+        # `tag add ping` correctly fails.
+        argument = "".join(argument.split())
+
         command = ctx.bot.get_command(argument)
         if command:
             raise commands.BadArgument(f"`{argument}` is already a registered command.")
@@ -62,7 +67,7 @@ class TagName(TagSearcher, commands.Converter[str]):
             if tag:
                 raise commands.BadArgument(f"`{argument}` is already a registered tag or alias.")
 
-        return "".join(argument.split())
+        return argument
 
 
 class TagConverter(TagSearcher, commands.Converter[Tag]):

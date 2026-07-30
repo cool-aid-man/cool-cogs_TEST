@@ -59,6 +59,7 @@ class ReplyBlock(Block):
         if ctx.verb.parameter is None:
             value = True
         else:
-            value = helper_parse_if(ctx.verb.parameter)
+            # See DeleteBlock: keep the tri-state out of the action dict.
+            value = helper_parse_if(ctx.verb.parameter) or False
         ctx.response.actions["reply"] = value
         return ""
