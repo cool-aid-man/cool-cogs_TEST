@@ -3,27 +3,26 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 import discord
 from redbot.core import commands
+from redbot.core.utils.chat_formatting import humanize_list, inline
 
 from ..abc import MixinMeta
 from ..converters import TagScriptConverter
 from ..errors import TagError
 from ..objects import Tag
-from .utils import WEB_CONTENT, dashboard_page, get_tags_cog
+from .utils import (
+    TAGS_PER_PAGE,
+    WEB_CONTENT,
+    SaveResult,
+    dashboard_page,
+    first_duplicate,
+    get_tags_cog,
+)
 
 
 class DashboardMixin(MixinMeta):
     @commands.Cog.listener()
     async def on_dashboard_cog_add(self, dashboard_cog: commands.Cog):
         dashboard_cog.rpc.third_parties_handler.add_third_party(self)
-
-    @staticmethod
-    def first_duplicate(values: List[str]) -> Optional[str]:
-        seen: Set[str] = set()
-        for value in values:
-            if value in seen:
-                return value
-            seen.add(value)
-        return None
 
     def tag_name_conflict(self, guild: Optional[discord.Guild], tag_name: str) -> Optional[str]:
         """
@@ -48,10 +47,9 @@ class DashboardMixin(MixinMeta):
         guild: Optional[discord.Guild],
         tags_form: Any,
         existing_tags: Dict[str, Tag],
-    ) -> Optional[str]:
+    ) -> SaveResult:
         """
-        Resolve and check the whole submission, then apply it. Returns a warning to
-        show the user, or None on success.
+        Resolve and check the whole submission, then apply it.
 
         Two passes on purpose: a check that runs mid-write isn't a check. The old
         single loop wrote tags to config one at a time and returned on the first
@@ -73,11 +71,22 @@ class DashboardMixin(MixinMeta):
             handled.add(original_name)
             if tag_name != original_name:
                 if conflict := self.tag_name_conflict(guild, tag_name):
-                    return f"{conflict} `{original_name}` was not renamed, and nothing was saved."
+                    return SaveResult(
+                        warning=(
+                            f"{conflict} `{original_name}` was not renamed, and nothing was saved."
+                        )
+                    )
                 renames.append((tag, tag_name))
             if tagscript != tag.tagscript:
                 edits.append((tag, tagscript))
-        deletions: List[Tag] = [tag for name, tag in existing_tags.items() if name not in handled]
+        # Only rows this page rendered may be deleted. Anything else absent from the
+        # form is either on another page or was created after the page was opened.
+        rendered: List[str] = (tags_form.rendered_names.data or "").split()
+        deletions: List[Tag] = [
+            existing_tags[name]
+            for name in rendered
+            if name in existing_tags and name not in handled
+        ]
 
         # After the loop, not before: a rename onto a live tag also duplicates that
         # tag's own row, and the conflict is the reason the user needs. The old dict
@@ -89,8 +98,8 @@ class DashboardMixin(MixinMeta):
                 "`{}` was submitted in two rows, so nothing was saved.",
             ),
         ):
-            if duplicate := self.first_duplicate(values):
-                return message.format(duplicate)
+            if duplicate := first_duplicate(values):
+                return SaveResult(warning=message.format(duplicate))
 
         # The global page is owner-only; the guild page also admits mods, who don't
         # necessarily have Manage Server.
@@ -109,7 +118,7 @@ class DashboardMixin(MixinMeta):
                 actions = await self.check_tagscript(tagscript)
                 self.check_tagscript_permissions(actions, manage_guild=manage_guild)
         except TagError as error:
-            return f"{error} Nothing was saved."
+            return SaveResult(warning=f"{error} Nothing was saved.")
 
         # Nothing above this line writes anything.
         for tag, new_name in renames:
@@ -130,7 +139,67 @@ class DashboardMixin(MixinMeta):
                 created_at=datetime.datetime.now(tz=datetime.timezone.utc),
             )
             await tag.initialize()
-        return None
+        return SaveResult(summary=self.describe_save(renames, edits, creations, deletions))
+
+    @staticmethod
+    def describe_save(
+        renames: List[Tuple[Tag, str]],
+        edits: List[Tuple[Tag, str]],
+        creations: List[Tuple[str, str]],
+        deletions: List[Tag],
+    ) -> str:
+        """Say what the save did - deleting a row is destructive and used to be silent."""
+        done: List[str] = []
+        for count, verb in (
+            (len(renames), "renamed"),
+            (len(edits), "edited"),
+            (len(creations), "created"),
+        ):
+            if count:
+                done.append(f"{verb} {count}")
+        if deletions:
+            names = humanize_list([inline(tag.name) for tag in deletions])
+            done.append(f"**deleted {len(deletions)}** ({names})")
+        if not done:
+            return "No changes to save."
+        return f"Saved: {humanize_list(done)}."
+
+    @staticmethod
+    def render_pagination(pagination: Any) -> List[str]:
+        """Prev/next links. Hrefs are query-only, so they keep whatever path we're on."""
+        if pagination.total <= len(pagination):
+            return []
+        previous_page, next_page = pagination.page - 1, pagination.page + 1
+        link = "<a href='?page={}&per_page={}' class='{}'>{}</a>"
+        return [
+            "<div class='d-flex justify-content-between align-items-center mt-3'>",
+            (
+                link.format(previous_page, pagination.per_page, "text-primary", "&laquo; Previous")
+                if pagination.has_prev()
+                else "    <span class='text-muted'>&laquo; Previous</span>"
+            ),
+            "    <small class='text-muted'>Page {} of {} &middot; {} tags</small>".format(
+                pagination.page, pagination.pages, pagination.total
+            ),
+            (
+                link.format(next_page, pagination.per_page, "text-primary", "Next &raquo;")
+                if pagination.has_next()
+                else "    <span class='text-muted'>Next &raquo;</span>"
+            ),
+            "</div>",
+        ]
+
+    @staticmethod
+    def describe_tag(tag: Optional[Tag]) -> str:
+        """The row's read-only facts - deleting it destroys these, and they were invisible."""
+        from markupsafe import escape
+
+        if tag is None:
+            return ""
+        parts = [f"{tag.uses} uses", f"created {tag.created_at:%Y-%m-%d}"]
+        if tag.aliases:
+            parts.append("aliases: {}".format(", ".join(str(escape(a)) for a in tag.aliases)))
+        return " &middot; ".join(parts)
 
     async def get_dashboard_page(
         self, user: discord.User, guild: Optional[discord.Guild], **kwargs: Any
@@ -180,6 +249,9 @@ class DashboardMixin(MixinMeta):
             )
 
         class TagsForm(kwargs["Form"]):
+            # The names this page rendered, so a save can tell "you removed this row"
+            # from "this tag is on another page, or was added while you were editing".
+            rendered_names: wtforms.HiddenField = wtforms.HiddenField()
             tags = wtforms.FieldList(wtforms.FormField(TagForm))
             submit: wtforms.SubmitField = wtforms.SubmitField("Save Modifications")
 
@@ -210,23 +282,26 @@ class DashboardMixin(MixinMeta):
         else:
             cache = self.global_tag_cache
         existing_tags: Dict[str, Tag] = {tag.name: tag for tag in cache.values()}
-        tags_form: TagsForm = TagsForm(
-            {
-                tag.name: tag.tagscript
-                for tag in sorted(existing_tags.values(), key=lambda tag: tag.name)
-            }
+        pagination = kwargs["Pagination"].from_list(
+            sorted(existing_tags.values(), key=lambda tag: tag.name),
+            per_page=(kwargs.get("extra_kwargs") or {}).get("per_page"),
+            page=(kwargs.get("extra_kwargs") or {}).get("page"),
+            default_per_page=TAGS_PER_PAGE,
         )
+        tags_form: TagsForm = TagsForm({tag.name: tag.tagscript for tag in pagination})
+        submitted_names: str = tags_form.rendered_names.data or ""
+
         notifications: List[Dict[str, str]] = []
         if tags_form.validate_on_submit() and await tags_form.validate_dpy_converters():
-            warning: Optional[str] = await self.save_dashboard_tags(
+            result: SaveResult = await self.save_dashboard_tags(
                 user, guild, tags_form, existing_tags
             )
-            if warning is None:
+            if result.warning is None:
                 return {
                     "status": 0,
                     "notifications": [
                         {
-                            "message": "Successfully saved the modifications.",
+                            "message": result.summary,
                             "category": "success",
                         }
                     ],
@@ -235,14 +310,19 @@ class DashboardMixin(MixinMeta):
             # Fall through and render the page with the warning. `status: 1` is
             # Dashboard's error-page signal and needs an error_code to render, so
             # returning it with only a notification dumps raw JSON to the browser.
-            notifications.append({"message": warning, "category": "warning"})
+            notifications.append({"message": result.warning, "category": "warning"})
+
+        # After a rejected save, re-render what was submitted rather than what is
+        # stored, so the edits that were refused are still in the boxes to fix.
+        rendered_rows = tags_form.tags.entries if notifications else tags_form.tags.default
+        tags_form.rendered_names.data = submitted_names or " ".join(tag.name for tag in pagination)
 
         html_form: List[str] = [
             "<form action='' method='POST' role='form' enctype='multipart/form-data'>",
             f"    {tags_form.hidden_tag()}",
         ]
 
-        for i, tag_form in enumerate(tags_form.tags.default):
+        for i, tag_form in enumerate(rendered_rows):
             html_form.append("    <div class='row mb-3'>")
             if i > 0:
                 html_form.append("        <hr class='horizontal dark' />")
@@ -267,7 +347,8 @@ class DashboardMixin(MixinMeta):
                     f"                {tag_form.tagscript(rows=4, disable_toolbar=True, placeholder='Script')}",
                     "            </div>",
                     "        </div>",
-                    "        <div class='col-md-12 d-flex justify-content-end align-items-center'>",
+                    "        <div class='col-md-12 d-flex justify-content-between align-items-center'>",
+                    f"            <small class='text-muted'>{self.describe_tag(existing_tags.get(tag_form.original_name.data))}</small>",
                     "            <a href='javascript:void(0);' onclick='this.parentElement.parentNode.remove();' class='text-danger mr-3'><i class='fa fa-minus-circle'></i> Delete Tag</a>",
                     "        </div>",
                     "    </div>",
@@ -278,13 +359,14 @@ class DashboardMixin(MixinMeta):
         }
         html_form.extend(
             [
-                "    <a href='javascript:void(0);' onclick='createTag(this);' class='text-success mr-3'><i class='fa fa-plus-circle'></i> Create Tag</a>"
-                "    <div class='text-center'>"
+                "    <a href='javascript:void(0);' onclick='createTag(this);' class='text-success mr-3'><i class='fa fa-plus-circle'></i> Create Tag</a>",
+                "    <div class='text-center'>",
                 f"        {tags_form.submit()}",
                 "    </div>",
                 "</form>",
             ]
         )
+        html_form.extend(self.render_pagination(pagination))
         tags_form_str: Markup = Markup("\n".join(html_form))
 
         return {
@@ -306,8 +388,12 @@ class DashboardMixin(MixinMeta):
     )
     async def dashboard_global_page(self, user: discord.User, **kwargs: Any) -> Dict[str, Any]:
         if user.id not in self.bot.owner_ids:
+            # error_code/error_message, or there is nothing for the webserver to
+            # render and it returns the raw result dict to the browser.
             return {
                 "status": 1,
+                "error_code": 403,
+                "error_message": "You must be the owner of the bot to manage global tags.",
             }
         return await self.get_dashboard_page(user=user, guild=None, **kwargs)
 
@@ -326,5 +412,7 @@ class DashboardMixin(MixinMeta):
         ):
             return {
                 "status": 1,
+                "error_code": 403,
+                "error_message": "You must be a moderator of this server to manage its tags.",
             }
         return await self.get_dashboard_page(user=user, guild=guild, **kwargs)

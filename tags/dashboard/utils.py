@@ -1,10 +1,21 @@
 import datetime
-from typing import Any, Callable, Final, Optional
+from typing import Any, Callable, Final, List, NamedTuple, Optional, Set
 
 from redbot.core import commands
 from redbot.core.bot import Red
 
 from ..objects import Tag
+
+# Each row is a 4-line editor, so a page is about one screenful. Raise it per
+# request with `?per_page=` (Pagination caps that at 100).
+TAGS_PER_PAGE: Final[int] = 3
+
+
+class SaveResult(NamedTuple):
+    """Outcome of a dashboard save: a warning to show, or a summary of what changed."""
+
+    warning: Optional[str] = None
+    summary: str = ""
 
 
 def dashboard_page(*args: Any, **kwargs: Any) -> Callable[[Any], Any]:
@@ -13,6 +24,15 @@ def dashboard_page(*args: Any, **kwargs: Any) -> Callable[[Any], Any]:
         return func
 
     return decorator
+
+
+def first_duplicate(values: List[str]) -> Optional[str]:
+    seen: Set[str] = set()
+    for value in values:
+        if value in seen:
+            return value
+        seen.add(value)
+    return None
 
 
 def get_tags_cog(
