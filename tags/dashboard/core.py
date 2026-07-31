@@ -10,12 +10,13 @@ from ..converters import TagScriptConverter
 from ..errors import TagError
 from ..objects import Tag
 from .utils import (
-    TAGS_PER_PAGE,
     WEB_CONTENT,
+    Page,
     SaveResult,
     dashboard_page,
     first_duplicate,
     get_tags_cog,
+    paginate,
 )
 
 
@@ -165,25 +166,24 @@ class DashboardMixin(MixinMeta):
         return f"Saved: {humanize_list(done)}."
 
     @staticmethod
-    def render_pagination(pagination: Any) -> List[str]:
+    def render_pagination(current: Page) -> List[str]:
         """Prev/next links. Hrefs are query-only, so they keep whatever path we're on."""
-        if pagination.total <= len(pagination):
+        if current.pages <= 1:
             return []
-        previous_page, next_page = pagination.page - 1, pagination.page + 1
-        link = "<a href='?page={}&per_page={}' class='{}'>{}</a>"
+        link = "    <a href='?page={}&per_page={}' class='text-primary'>{}</a>"
         return [
             "<div class='d-flex justify-content-between align-items-center mt-3'>",
             (
-                link.format(previous_page, pagination.per_page, "text-primary", "&laquo; Previous")
-                if pagination.has_prev()
+                link.format(current.page - 1, current.per_page, "&laquo; Previous")
+                if current.has_prev
                 else "    <span class='text-muted'>&laquo; Previous</span>"
             ),
             "    <small class='text-muted'>Page {} of {} &middot; {} tags</small>".format(
-                pagination.page, pagination.pages, pagination.total
+                current.page, current.pages, current.total
             ),
             (
-                link.format(next_page, pagination.per_page, "text-primary", "Next &raquo;")
-                if pagination.has_next()
+                link.format(current.page + 1, current.per_page, "Next &raquo;")
+                if current.has_next
                 else "    <span class='text-muted'>Next &raquo;</span>"
             ),
             "</div>",
@@ -282,13 +282,13 @@ class DashboardMixin(MixinMeta):
         else:
             cache = self.global_tag_cache
         existing_tags: Dict[str, Tag] = {tag.name: tag for tag in cache.values()}
-        pagination = kwargs["Pagination"].from_list(
+        extra: Dict[str, Any] = kwargs.get("extra_kwargs") or {}
+        current: Page = paginate(
             sorted(existing_tags.values(), key=lambda tag: tag.name),
-            per_page=(kwargs.get("extra_kwargs") or {}).get("per_page"),
-            page=(kwargs.get("extra_kwargs") or {}).get("page"),
-            default_per_page=TAGS_PER_PAGE,
+            page=extra.get("page"),
+            per_page=extra.get("per_page"),
         )
-        tags_form: TagsForm = TagsForm({tag.name: tag.tagscript for tag in pagination})
+        tags_form: TagsForm = TagsForm({tag.name: tag.tagscript for tag in current.items})
         submitted_names: str = tags_form.rendered_names.data or ""
 
         notifications: List[Dict[str, str]] = []
@@ -315,7 +315,9 @@ class DashboardMixin(MixinMeta):
         # After a rejected save, re-render what was submitted rather than what is
         # stored, so the edits that were refused are still in the boxes to fix.
         rendered_rows = tags_form.tags.entries if notifications else tags_form.tags.default
-        tags_form.rendered_names.data = submitted_names or " ".join(tag.name for tag in pagination)
+        tags_form.rendered_names.data = submitted_names or " ".join(
+            tag.name for tag in current.items
+        )
 
         html_form: List[str] = [
             "<form action='' method='POST' role='form' enctype='multipart/form-data'>",
@@ -366,7 +368,7 @@ class DashboardMixin(MixinMeta):
                 "</form>",
             ]
         )
-        html_form.extend(self.render_pagination(pagination))
+        html_form.extend(self.render_pagination(current))
         tags_form_str: Markup = Markup("\n".join(html_form))
 
         return {

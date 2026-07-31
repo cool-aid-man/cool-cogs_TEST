@@ -7,8 +7,9 @@ from redbot.core.bot import Red
 from ..objects import Tag
 
 # Each row is a 4-line editor, so a page is about one screenful. Raise it per
-# request with `?per_page=` (Pagination caps that at 100).
+# request with `?per_page=`, up to MAX.
 TAGS_PER_PAGE: Final[int] = 3
+MAX_TAGS_PER_PAGE: Final[int] = 100
 
 
 class SaveResult(NamedTuple):
@@ -16,6 +17,55 @@ class SaveResult(NamedTuple):
 
     warning: Optional[str] = None
     summary: str = ""
+
+
+class Page(NamedTuple):
+    """One page of tags, plus what the controls need to draw themselves."""
+
+    items: List[Any]
+    page: int
+    pages: int
+    total: int
+    per_page: int
+
+    @property
+    def has_prev(self) -> bool:
+        return self.page > 1
+
+    @property
+    def has_next(self) -> bool:
+        return self.page < self.pages
+
+
+def _bounded_int(value: Any, default: int, *, maximum: Optional[int] = None) -> int:
+    """Query-string values arrive as untrusted strings, or missing entirely."""
+    if isinstance(value, str) and value.isdigit():
+        value = int(value)
+    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+        return default
+    return value if maximum is None else min(value, maximum)
+
+
+def paginate(
+    items: List[Any],
+    *,
+    page: Any = None,
+    per_page: Any = None,
+    default_per_page: int = TAGS_PER_PAGE,
+) -> Page:
+    """
+    Slice `items` for one page.
+
+    An empty list is page 1 of 1, not 0 of 0, and an out-of-range page clamps to
+    the last one - the page number comes from the URL, so it is whatever someone
+    typed.
+    """
+    per_page = _bounded_int(per_page, default_per_page, maximum=MAX_TAGS_PER_PAGE)
+    total = len(items)
+    pages = max(1, -(-total // per_page))
+    page = min(_bounded_int(page, 1), pages)
+    start = (page - 1) * per_page
+    return Page(items[start : start + per_page], page, pages, total, per_page)
 
 
 def dashboard_page(*args: Any, **kwargs: Any) -> Callable[[Any], Any]:
