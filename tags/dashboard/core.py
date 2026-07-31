@@ -61,12 +61,6 @@ class DashboardMixin(MixinMeta):
             (row.original_name.data or None, row.tag_name.data, row.tagscript.data)
             for row in tags_form.tags
         ]
-        for values in ([name for _, name, _ in rows], [old for old, _, _ in rows if old]):
-            # A dict comprehension used to collapse these silently, so one of the
-            # two rows was dropped without a word.
-            if duplicate := self.first_duplicate(values):
-                return f"`{duplicate}` is listed twice, so nothing was saved."
-
         renames: List[Tuple[Tag, str]] = []
         edits: List[Tuple[Tag, str]] = []
         creations: List[Tuple[str, str]] = []
@@ -84,6 +78,21 @@ class DashboardMixin(MixinMeta):
             if tagscript != tag.tagscript:
                 edits.append((tag, tagscript))
         deletions: List[Tag] = [tag for name, tag in existing_tags.items() if name not in handled]
+
+        # After the loop above, not before it: renaming onto a live tag also makes a
+        # duplicate with that tag's own row, and "already a registered tag" is the
+        # reason the user needs - "listed twice" describes the symptom.
+        for values, message in (
+            ([name for _, name, _ in rows], "Two rows are named `{}`, so nothing was saved."),
+            (
+                [old for old, _, _ in rows if old],
+                "`{}` was submitted in two rows, so nothing was saved.",
+            ),
+        ):
+            # A dict comprehension used to collapse these silently, so one of the
+            # two rows was dropped without a word.
+            if duplicate := self.first_duplicate(values):
+                return message.format(duplicate)
 
         if (adding := len(creations) - len(deletions)) > 0:
             try:
@@ -195,30 +204,29 @@ class DashboardMixin(MixinMeta):
                 for tag in sorted(existing_tags.values(), key=lambda tag: tag.name)
             }
         )
+        notifications: List[Dict[str, str]] = []
         if tags_form.validate_on_submit() and await tags_form.validate_dpy_converters():
             warning: Optional[str] = await self.save_dashboard_tags(
                 user, guild, tags_form, existing_tags
             )
-            if warning is not None:
+            if warning is None:
                 return {
-                    "status": 1,
+                    "status": 0,
                     "notifications": [
                         {
-                            "message": warning,
-                            "category": "warning",
+                            "message": "Successfully saved the modifications.",
+                            "category": "success",
                         }
                     ],
+                    "redirect_url": kwargs["request_url"],
                 }
-            return {
-                "status": 0,
-                "notifications": [
-                    {
-                        "message": "Successfully saved the modifications.",
-                        "category": "success",
-                    }
-                ],
-                "redirect_url": kwargs["request_url"],
-            }
+            # Fall through and render the page with the warning attached. `status: 1`
+            # is Dashboard's "error page" signal - every use of it in the cog itself
+            # carries an error_code and error_message - so returning it with only a
+            # notification leaves the webserver nothing to render, and it dumps the
+            # raw JSON to the browser instead. A rejected save is a warning on the
+            # page, which is also how Dashboard reports its own form errors.
+            notifications.append({"message": warning, "category": "warning"})
 
         html_form: List[str] = [
             "<form action='' method='POST' role='form' enctype='multipart/form-data'>",
@@ -272,6 +280,7 @@ class DashboardMixin(MixinMeta):
 
         return {
             "status": 0,
+            "notifications": notifications,
             "web_content": {
                 "source": WEB_CONTENT,
                 "tags_form": tags_form_str,
