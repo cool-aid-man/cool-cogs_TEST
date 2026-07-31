@@ -456,7 +456,12 @@ class DashboardMixin(MixinMeta):
             "web_content": {
                 "source": WEB_CONTENT,
                 "tags_form": tags_form_str,
-                "tags_form_length": len(tags_form.tags.default),
+                # The next free row index, not a count: a re-rendered submission keeps
+                # the indices it came in with, so deleting a row in the browser leaves
+                # a gap and a count would hand the JS an index already in use.
+                "tags_form_length": max(
+                    (int(row.name.rsplit("-", 1)[-1]) + 1 for row in rendered_rows), default=0
+                ),
                 "tagscript_limit": TAGSCRIPT_LIMIT,
             },
         }
