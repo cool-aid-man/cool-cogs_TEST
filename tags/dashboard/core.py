@@ -167,9 +167,20 @@ class DashboardMixin(MixinMeta):
 
     @staticmethod
     def render_pagination(current: Page) -> List[str]:
-        """Prev/next links. Hrefs are query-only, so they keep whatever path we're on."""
+        """
+        The counter always renders - it is the only place the tag total is shown, and
+        it read as broken when a one-page server got nothing at all. Only the links
+        are conditional. Hrefs are query-only, so they keep whatever path we're on.
+        """
+        counter = "    <small class='text-muted'>Page {} of {} &middot; {} tag{}</small>".format(
+            current.page, current.pages, current.total, "" if current.total == 1 else "s"
+        )
         if current.pages <= 1:
-            return []
+            return [
+                "<div class='d-flex justify-content-center align-items-center mt-3'>",
+                counter,
+                "</div>",
+            ]
         link = "    <a href='?page={}&per_page={}' class='text-primary'>{}</a>"
         return [
             "<div class='d-flex justify-content-between align-items-center mt-3'>",
@@ -178,9 +189,7 @@ class DashboardMixin(MixinMeta):
                 if current.has_prev
                 else "    <span class='text-muted'>&laquo; Previous</span>"
             ),
-            "    <small class='text-muted'>Page {} of {} &middot; {} tags</small>".format(
-                current.page, current.pages, current.total
-            ),
+            counter,
             (
                 link.format(current.page + 1, current.per_page, "Next &raquo;")
                 if current.has_next
@@ -232,7 +241,9 @@ class DashboardMixin(MixinMeta):
                 "Name",
                 validators=[
                     wtforms.validators.InputRequired(),
-                    wtforms.validators.Regexp(r"^[^\s]+$"),
+                    # \A..\Z, not ^..$: `$` also matches before a trailing newline,
+                    # so `^[^\s]+$` accepts "name\n" and stores an uninvokable tag.
+                    wtforms.validators.Regexp(r"\A[^\s]+\Z"),
                     wtforms.validators.Length(max=300),
                 ],
             )
