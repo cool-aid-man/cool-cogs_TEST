@@ -6,7 +6,7 @@ from redbot.core import commands
 
 from ..abc import MixinMeta
 from ..converters import TagScriptConverter
-from ..errors import TagFeedbackError
+from ..errors import TagError
 from ..objects import Tag
 from .utils import WEB_CONTENT, dashboard_page, get_tags_cog
 
@@ -79,9 +79,9 @@ class DashboardMixin(MixinMeta):
                 edits.append((tag, tagscript))
         deletions: List[Tag] = [tag for name, tag in existing_tags.items() if name not in handled]
 
-        # After the loop above, not before it: renaming onto a live tag also makes a
-        # duplicate with that tag's own row, and "already a registered tag" is the
-        # reason the user needs - "listed twice" describes the symptom.
+        # After the loop, not before: a rename onto a live tag also duplicates that
+        # tag's own row, and the conflict is the reason the user needs. The old dict
+        # comprehension dropped one of a duplicate pair without a word.
         for values, message in (
             ([name for _, name, _ in rows], "Two rows are named `{}`, so nothing was saved."),
             (
@@ -89,16 +89,27 @@ class DashboardMixin(MixinMeta):
                 "`{}` was submitted in two rows, so nothing was saved.",
             ),
         ):
-            # A dict comprehension used to collapse these silently, so one of the
-            # two rows was dropped without a word.
             if duplicate := self.first_duplicate(values):
                 return message.format(duplicate)
 
-        if (adding := len(creations) - len(deletions)) > 0:
-            try:
+        # The global page is owner-only; the guild page also admits mods, who don't
+        # necessarily have Manage Server.
+        member = guild.get_member(user.id) if guild is not None else None
+        manage_guild = (
+            guild is None
+            or user.id in self.bot.owner_ids
+            or (member is not None and member.guild_permissions.manage_guild)
+        )
+        try:
+            if (adding := len(creations) - len(deletions)) > 0:
                 await self.validate_tag_count(guild, adding=adding)
-            except TagFeedbackError as error:
-                return f"{error} Nothing was saved."
+            # The form's TagScriptConverter never runs (see the comment on the field),
+            # so the checks it stands for are made here instead.
+            for tagscript in [script for _, script in creations] + [script for _, script in edits]:
+                actions = await self.check_tagscript(tagscript)
+                self.check_tagscript_permissions(actions, manage_guild=manage_guild)
+        except TagError as error:
+            return f"{error} Nothing was saved."
 
         # Nothing above this line writes anything.
         for tag, new_name in renames:
@@ -161,8 +172,9 @@ class DashboardMixin(MixinMeta):
                 validators=[
                     wtforms.validators.InputRequired(),
                     wtforms.validators.Length(max=TAGSCRIPT_LIMIT),
-                    # TagScriptConverter runs validate_tagscript, which also
-                    # enforces the override/allowedmentions permission gates.
+                    # Declarative only: Dashboard's validate_dpy_converters walks the
+                    # top-level form, so it never reaches a nested FormField's
+                    # validators. save_dashboard_tags runs the real checks.
                     kwargs["DpyObjectConverter"](TagScriptConverter),
                 ],
             )
@@ -220,12 +232,9 @@ class DashboardMixin(MixinMeta):
                     ],
                     "redirect_url": kwargs["request_url"],
                 }
-            # Fall through and render the page with the warning attached. `status: 1`
-            # is Dashboard's "error page" signal - every use of it in the cog itself
-            # carries an error_code and error_message - so returning it with only a
-            # notification leaves the webserver nothing to render, and it dumps the
-            # raw JSON to the browser instead. A rejected save is a warning on the
-            # page, which is also how Dashboard reports its own form errors.
+            # Fall through and render the page with the warning. `status: 1` is
+            # Dashboard's error-page signal and needs an error_code to render, so
+            # returning it with only a notification dumps raw JSON to the browser.
             notifications.append({"message": warning, "category": "warning"})
 
         html_form: List[str] = [

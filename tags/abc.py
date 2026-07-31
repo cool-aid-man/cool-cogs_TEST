@@ -144,6 +144,13 @@ class MixinMeta(ABC):
     async def validate_tagscript(self, ctx: commands.Context, tagscript: str) -> bool: ...
 
     @abstractmethod
+    async def check_tagscript(self, tagscript: str) -> Dict[str, Any]: ...
+
+    @staticmethod
+    @abstractmethod
+    def check_tagscript_permissions(actions: Dict[str, Any], *, manage_guild: bool) -> None: ...
+
+    @abstractmethod
     async def validate_tag_count(self, guild: discord.Guild, *, adding: int = 1) -> None: ...
 
     @abstractmethod

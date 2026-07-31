@@ -270,6 +270,15 @@ class Tags(
         return sorted(set(path.values()), key=lambda t: t.name)
 
     async def validate_tagscript(self, ctx: commands.Context, tagscript: str) -> bool:
+        actions = await self.check_tagscript(tagscript)
+        if await self.bot.is_owner(ctx.author):
+            return True
+        author_perms = ctx.channel.permissions_for(ctx.author)
+        self.check_tagscript_permissions(actions, manage_guild=author_perms.manage_guild)
+        return True
+
+    async def check_tagscript(self, tagscript: str) -> Dict[str, Any]:
+        """Length and workload checks. Returns the actions, for the permission gate."""
         length = len(tagscript)
         if length > TAGSCRIPT_LIMIT:
             raise TagCharacterLimitReached(TAGSCRIPT_LIMIT, length)
@@ -281,16 +290,15 @@ class Tags(
                 output = await output
         except tse.WorkloadExceededError as error:
             raise TagWorkloadExceeded(MAX_TAGSCRIPT_WORKLOAD) from error
-        is_owner = await self.bot.is_owner(ctx.author)
-        if is_owner:
-            return True
-        author_perms = ctx.channel.permissions_for(ctx.author)
-        if output.actions.get("overrides") and not author_perms.manage_guild:
-            raise MissingTagPermissions(
-                "You must have **Manage Server** permissions to use the `override` block."
-            )
-        if output.actions.get("allowed_mentions") and not author_perms.manage_guild:
-            raise MissingTagPermissions(
-                "You must have **Manage Server** permissions to use the `allowedmentions` block."
-            )
-        return True
+        return output.actions
+
+    @staticmethod
+    def check_tagscript_permissions(actions: Dict[str, Any], *, manage_guild: bool) -> None:
+        """Gate the blocks that let a tag speak for the whole server."""
+        if manage_guild:
+            return
+        for action, block in (("overrides", "override"), ("allowed_mentions", "allowedmentions")):
+            if actions.get(action):
+                raise MissingTagPermissions(
+                    f"You must have **Manage Server** permissions to use the `{block}` block."
+                )
