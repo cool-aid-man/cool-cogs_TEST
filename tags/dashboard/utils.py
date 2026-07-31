@@ -145,7 +145,7 @@ WEB_CONTENT: Final[
                 <input id="tags_form_tags-${tag_index}-original_name" name="tags_form_tags-${tag_index}-original_name" type="hidden" value="">
                 <div class="col-md-5">
                     <div class="form-group">
-                        <input class="form-control form-control-default" id="tags_form_tags-${tag_index}-tag_name" maxlength="300" name="tags_form_tags-${tag_index}-tag_name" required type="text" value="" placeholder="Name">
+                        <input class="form-control form-control-default" id="tags_form_tags-${tag_index}-tag_name" maxlength="{{ tag_name_limit }}" name="tags_form_tags-${tag_index}-tag_name" required type="text" value="" placeholder="Name">
                     </div>
                 </div>
                 <div class="col-md-7">

@@ -277,6 +277,7 @@ class DashboardMixin(MixinMeta):
         from markupsafe import Markup
 
         from ..core import TAGSCRIPT_LIMIT
+        from ..utils import MAX_TAG_NAME_LENGTH
 
         class MarkdownTextAreaField(wtforms.TextAreaField):
             def __call__(
@@ -309,7 +310,7 @@ class DashboardMixin(MixinMeta):
                     # \A..\Z, not ^..$: `$` also matches before a trailing newline,
                     # so `^[^\s]+$` accepts "name\n" and stores an uninvokable tag.
                     wtforms.validators.Regexp(r"\A[^\s]+\Z"),
-                    wtforms.validators.Length(max=300),
+                    wtforms.validators.Length(max=MAX_TAG_NAME_LENGTH),
                 ],
             )
             tagscript: MarkdownTextAreaField = MarkdownTextAreaField(
@@ -468,6 +469,7 @@ class DashboardMixin(MixinMeta):
                     (int(row.name.rsplit("-", 1)[-1]) + 1 for row in rendered_rows), default=0
                 ),
                 "tagscript_limit": TAGSCRIPT_LIMIT,
+                "tag_name_limit": MAX_TAG_NAME_LENGTH,
             },
         }
 

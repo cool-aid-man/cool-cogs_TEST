@@ -60,6 +60,12 @@ MAX_TAG_SLEEP_SECONDS: Final[float] = 10.0
 # blocks the event loop for seconds.
 MAX_TAGSCRIPT_WORKLOAD: Final[int] = 100_000
 
+# A tag name is typed after a prefix to invoke it, so anything near this is
+# already unusable. Enforced here so the prefix path and the dashboard's own
+# validator agree - without it, a longer name could only be made by command and
+# then blocked every dashboard save on its page.
+MAX_TAG_NAME_LENGTH: Final[int] = 300
+
 RequesterType: TypeAlias = Literal["discord_deleted_user", "owner", "user", "user_strict"]
 
 
