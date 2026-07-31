@@ -188,14 +188,17 @@ class DashboardMixin(MixinMeta):
                 f"    <small class='text-muted'>Page 1 of 1 &middot; {tags}</small>",
                 "</div>",
             ]
-        options = "".join(
-            "<option value='{}'{}>{}</option>".format(
-                self.page_url(number, current.per_page, query),
-                " selected" if number == current.page else "",
-                number,
-            )
-            for number in range(1, current.pages + 1)
-        )
+        # A number box, not a <select>: the theme converts selects into select2
+        # widgets, which glue a clear (x) onto the value and read as "x1".
+        # `&amp;` so the attribute is valid HTML - the parser hands JS a plain `&`.
+        suffix = "&amp;" + urlencode({"q": query}) if query else ""
+        jump = (
+            "        <input type='number' min='1' max='{pages}' value='{page}'"
+            " onchange='window.location.search ="
+            ' "?page=" + this.value + "&amp;per_page={per_page}{suffix}";\''
+            " class='form-control form-control-sm text-center' style='width: 5rem;'"
+            " aria-label='Jump to page' />"
+        ).format(pages=current.pages, page=current.page, per_page=current.per_page, suffix=suffix)
         step = "    <a href='{}' class='text-primary'>{}</a>"
         return [
             "<div class='d-flex justify-content-between align-items-center mt-3'>",
@@ -206,14 +209,11 @@ class DashboardMixin(MixinMeta):
                 if current.has_prev
                 else "    <span class='text-muted'>&laquo; Previous</span>"
             ),
-            # Spacing lives on these spans, not on the select: the theme swaps the
-            # select for a select2 widget, so classes on it never reach what you see.
-            # The empty-value guard is for select2's clear (x), which fires onchange.
+            # Spacing lives on these spans, not on the input: the theme restyles form
+            # controls, so classes on the control itself may not reach what you see.
             "    <small class='text-muted d-flex align-items-center'>",
             "        <span class='me-2 mr-2'>Page</span>",
-            "        <select onchange='if (this.value) window.location.search = this.value;'"
-            " class='form-control form-control-sm d-inline-block w-auto'"
-            f" aria-label='Jump to page'>{options}</select>",
+            jump,
             f"        <span class='ms-2 ml-2'>of {current.pages} &middot; {tags}</span>",
             "    </small>",
             (
