@@ -134,6 +134,9 @@ class Processor(MixinMeta):
             tse.StopBlock(),
             tse.AssignmentBlock(),
             tse.FiftyFiftyBlock(),
+            tse.ShortCutRedirectBlock("args"),
+            tse.LooseVariableGetterBlock(),
+            tse.StrictVariableGetterBlock(),
             tse.SubstringBlock(),
             tse.EmbedBlock(),
             tse.ComponentBlock(),
@@ -164,27 +167,15 @@ class Processor(MixinMeta):
             ReplyBlock(),
             ReactBlock(),
         ]
-        custom_blocks: List[tse.Block] = [block() for block in await self.compile_blocks(data)]
-        # The variable getters must come LAST. `LooseVariableGetterBlock` accepts
-        # every declaration, and the interpreter takes the first block that
-        # returns a value - so anything registered after it loses to a variable
-        # of the same name. With the getters at the end, a real block always
-        # wins and `{=(upper):zzz}{upper(hi)}` returns HI rather than zzz.
-        # `ShortCutRedirectBlock` rewrites `{1}` into an `args` lookup and then
-        # defers, so it has to sit immediately before the getters (and after
-        # FiftyFiftyBlock, whose `50`/`5050` names are also digits).
-        variable_blocks: List[tse.Block] = [
-            tse.ShortCutRedirectBlock("args"),
-            tse.LooseVariableGetterBlock(),
-            tse.StrictVariableGetterBlock(),
-        ]
         interpreter: Union[Type[tse.AsyncInterpreter], Type[tse.Interpreter]] = (
             tse.AsyncInterpreter if data["async_enabled"] else tse.Interpreter
         )
         self.async_enabled = data["async_enabled"]
         self.engine: Union[tse.AsyncInterpreter, tse.Interpreter] = interpreter(
-            tse_blocks + tag_blocks + custom_blocks + variable_blocks
+            tse_blocks + tag_blocks
         )
+        for block in await self.compile_blocks(data):
+            self.engine.blocks.append(block())
 
     @commands.Cog.listener()
     async def on_command_error(
@@ -264,51 +255,27 @@ class Processor(MixinMeta):
         # {author}/{user} share one adapter instance, as do {target}/{member},
         # so updating "author" and "target" covers all four aliases. The banner
         # is empty by default; we only override it when a fetch succeeds.
-        adapters = []
         for key in ("author", "target"):
             adapter = seed.get(key)
             member = getattr(adapter, "object", None)
-            if member is not None:
-                adapters.append((adapter, member.id))
-        if not adapters:
-            return
-        # One fetch budget per invocation, not per user. What is worth rate
-        # limiting is this invoker's ability to make the bot hit the REST API;
-        # keying the bucket on the *fetched* user instead would let one person
-        # make unlimited distinct uncached calls, since every new id is a fresh
-        # bucket. Cache hits never consume the budget, so it is only taken when
-        # a lookup would actually go out to Discord - which also means a tag
-        # using both {author(banner)} and {target(banner)} is no longer
-        # throttled on its second lookup.
-        needs_fetch = any(not self._banner_is_fresh(user_id) for _, user_id in adapters)
-        may_fetch = self._take_banner_budget(ctx) if needs_fetch else False
-        for adapter, user_id in adapters:
-            url = await self._resolve_banner(ctx, user_id, may_fetch=may_fetch)
+            if member is None:
+                continue
+            url = await self._resolve_banner(ctx, member.id)
             if url is not None:
                 adapter._attributes["banner"] = url
 
-    def _banner_is_fresh(self, user_id: int) -> bool:
-        cached = self._banner_cache.get(user_id)
-        return cached is not None and time.monotonic() - cached[0] < self.BANNER_CACHE_TTL
-
-    def _take_banner_budget(self, ctx: commands.Context) -> bool:
-        """Consume this invoker's fetch token. Returns whether a fetch may run."""
-        bucket = self._banner_cooldown.get_bucket(ctx.message)
-        return not (bucket is not None and bucket.update_rate_limit())
-
-    async def _resolve_banner(
-        self, ctx: commands.Context, user_id: int, *, may_fetch: bool = True
-    ) -> Optional[str]:
+    async def _resolve_banner(self, ctx: commands.Context, user_id: int) -> Optional[str]:
         # Returns the banner url ("" if the user has none), or None if it could
         # not be resolved this run. A fresh cache hit is free - it never touches
-        # the cooldown or the API. On a miss, `may_fetch` says whether the
-        # caller already paid for this invocation's fetch budget; if not, the
-        # last-known (stale) url is served instead, or None if there is none.
+        # the cooldown or the API. Only a miss/expiry attempts a fetch, and that
+        # fetch is gated by a per-invoker cooldown; if the caller is on cooldown
+        # the last-known (stale) url is served instead, or None if there is none.
         now = time.monotonic()
         cached = self._banner_cache.get(user_id)
         if cached is not None and now - cached[0] < self.BANNER_CACHE_TTL:
             return cached[1]
-        if not may_fetch:
+        bucket = self._banner_cooldown.get_bucket(ctx.message)
+        if bucket is not None and bucket.update_rate_limit():
             return cached[1] if cached is not None else None
         try:
             user = await self.bot.fetch_user(user_id)
@@ -619,12 +586,6 @@ class Processor(MixinMeta):
         if to_gather:
             await asyncio.gather(*to_gather)
 
-    @staticmethod
-    def _author_roles(ctx: commands.Context) -> List[discord.Role]:
-        # Tags are invokable in DMs (see message_eligible_as_tag), where
-        # ctx.author is a User and has no `roles` at all.
-        return getattr(ctx.author, "roles", [])
-
     async def validate_requires(self, ctx: commands.Context, requires: Dict[str, Any]) -> None:
         for argument in requires["items"]:
             role_or_channel = await self.role_or_channel_convert(ctx, argument)
@@ -632,7 +593,7 @@ class Processor(MixinMeta):
                 continue
             if (
                 isinstance(role_or_channel, discord.Role)
-                and role_or_channel in self._author_roles(ctx)
+                and role_or_channel in ctx.author.roles
                 or not isinstance(role_or_channel, discord.Role)
                 and role_or_channel == ctx.channel
             ):
@@ -646,7 +607,7 @@ class Processor(MixinMeta):
                 continue
             if (
                 isinstance(role_or_channel, discord.Role)
-                and role_or_channel in self._author_roles(ctx)
+                and role_or_channel in ctx.author.roles
                 or not isinstance(role_or_channel, discord.Role)
                 and role_or_channel == ctx.channel
             ):
