@@ -24,7 +24,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
-from typing import Optional
+from typing import ClassVar, Optional, Tuple
 
 from TagScriptEngine import Block, Context, helper_parse_if
 
@@ -48,16 +48,22 @@ class DeleteBlock(Block):
         {del}
     """
 
-    def will_accept(self, ctx: Context) -> bool:
-        dec = ctx.verb.declaration.lower()
-        return dec in ("delete", "del")
+    ACCEPTED_NAMES: ClassVar[Tuple[str, ...]] = ("delete", "del")
+
+    @classmethod
+    def will_accept(cls, ctx: Context) -> bool:
+        return super().will_accept(ctx)
 
     def process(self, ctx: Context) -> Optional[str]:
         if "delete" in ctx.response.actions.keys():
-            return None
+            # Consume the repeat; None leaks the raw block text into the output.
+            return ""
         if ctx.verb.parameter is None:
             value = True
         else:
-            value = helper_parse_if(ctx.verb.parameter)
+            # `or False`, so an empty or unparseable parameter stores a real bool.
+            # helper_parse_if returns None for both, and the processor's
+            # `delete is False` gate then silently swallowed {reactu}.
+            value = helper_parse_if(ctx.verb.parameter) or False
         ctx.response.actions["delete"] = value
         return ""

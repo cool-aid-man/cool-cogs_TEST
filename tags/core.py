@@ -40,14 +40,15 @@ from redbot.core.bot import Red
 from redbot.core.config import Config
 from redbot.core.utils import AsyncIter
 from redbot.core.utils.chat_formatting import humanize_list
+import TagScriptEngine as tse
 from TagScriptEngine import __version__ as tse_version
 
 from .abc import CompositeMetaClass
 from .dashboard import DashboardMixin
-from .errors import MissingTagPermissions, TagCharacterLimitReached
+from .errors import MissingTagPermissions, TagCharacterLimitReached, TagWorkloadExceeded
 from .mixins import Commands, OwnerCommands, Processor
 from .objects import Tag
-from .utils import DEFAULT_COMMAND_LIMIT, RequesterType
+from .utils import DEFAULT_COMMAND_LIMIT, MAX_TAGSCRIPT_WORKLOAD, RequesterType
 
 log: logging.Logger = logging.getLogger("red.coolaid.tags")
 
@@ -68,7 +69,7 @@ class Tags(
     The TagScript documentation can be found [here](https://cool-cogs.readthedocs.io/en/latest/).
     """
 
-    __version__: Final[str] = "3.0.1"
+    __version__: Final[str] = "3.1.0"
     __author__: Final[List[str]] = ["Cool aid", "inthedark.org", "PhenoM4n4n", "sravan", "npc203"]
 
     def __init__(self, bot: Red) -> None:
@@ -142,12 +143,36 @@ class Tags(
             return
         guilds_data = await self.config.all_guilds()
         for guild_id, data in guilds_data.items():
-            guild = self.bot.get_guild(guild_id)
-            if guild and data["tags"]:
-                for name, tag in data["tags"].items():
-                    if str(user_id) in str(tag["author_id"]):
-                        async with self.config.guild(guild).tags() as t:
-                            del t[name]
+            # Iterate stored data, not joined guilds, so leaving a server does
+            # not strand its data. Compare ids exactly: a substring test matched
+            # any author id merely *containing* the requester's.
+            doomed = [
+                name
+                for name, tag in (data.get("tags") or {}).items()
+                if tag.get("author_id") == user_id
+            ]
+            if not doomed:
+                continue
+            async with self.config.guild_from_id(guild_id).tags() as t:
+                for name in doomed:
+                    t.pop(name, None)
+            # `get_tag` reads the cache, not Config - without this the tags keep
+            # working until the next reload.
+            for name in doomed:
+                if tag := self.guild_tag_cache.get(guild_id, {}).get(name):
+                    tag.remove_from_cache()
+
+        global_data = await self.config.tags()
+        doomed = [
+            name for name, tag in global_data.items() if tag.get("author_id") == user_id
+        ]
+        if doomed:
+            async with self.config.tags() as t:
+                for name in doomed:
+                    t.pop(name, None)
+            for name in doomed:
+                if tag := self.global_tag_cache.get(name):
+                    tag.remove_from_cache()
 
     def task_done_callback(self, task: asyncio.Task) -> None:
         try:
@@ -233,32 +258,47 @@ class Tags(
         if global_priority and check_global:
             return self.global_tag_cache.get(tag_name)
         if guild is not None:
-            tag = self.guild_tag_cache[guild.id].get(tag_name)
+            # .get, not [] - guild_tag_cache is a defaultdict, and indexing it
+            # on a read creates an empty entry for every guild ever queried.
+            tag = self.guild_tag_cache.get(guild.id, {}).get(tag_name)
         if tag is None and check_global:
             tag = self.global_tag_cache.get(tag_name)
         return tag
 
     def get_unique_tags(self, guild: Optional[discord.Guild] = None) -> List[Tag]:
-        path = self.guild_tag_cache[guild.id] if guild else self.global_tag_cache
+        path = self.guild_tag_cache.get(guild.id, {}) if guild else self.global_tag_cache
         return sorted(set(path.values()), key=lambda t: t.name)
 
     async def validate_tagscript(self, ctx: commands.Context, tagscript: str) -> bool:
+        actions = await self.check_tagscript(tagscript)
+        if await self.bot.is_owner(ctx.author):
+            return True
+        author_perms = ctx.channel.permissions_for(ctx.author)
+        self.check_tagscript_permissions(actions, manage_guild=author_perms.manage_guild)
+        return True
+
+    async def check_tagscript(self, tagscript: str) -> Dict[str, Any]:
+        """Length and workload checks. Returns the actions, for the permission gate."""
         length = len(tagscript)
         if length > TAGSCRIPT_LIMIT:
             raise TagCharacterLimitReached(TAGSCRIPT_LIMIT, length)
-        output = self.engine.process(tagscript)
-        if self.async_enabled:
-            output = await output
-        is_owner = await self.bot.is_owner(ctx.author)
-        if is_owner:
-            return True
-        author_perms = ctx.channel.permissions_for(ctx.author)
-        if output.actions.get("overrides") and not author_perms.manage_guild:
-            raise MissingTagPermissions(
-                "You must have **Manage Server** permissions to use the `override` block."
-            )
-        if output.actions.get("allowed_mentions") and not author_perms.manage_guild:
-            raise MissingTagPermissions(
-                "You must have **Manage Server** permissions to use the `allowedmentions` block."
-            )
-        return True
+        # charlimit here too: this runs the script at creation time, so an
+        # amplifying tag would otherwise stall the bot before it is even saved.
+        try:
+            output = self.engine.process(tagscript, charlimit=MAX_TAGSCRIPT_WORKLOAD)
+            if self.async_enabled:
+                output = await output
+        except tse.WorkloadExceededError as error:
+            raise TagWorkloadExceeded(MAX_TAGSCRIPT_WORKLOAD) from error
+        return output.actions
+
+    @staticmethod
+    def check_tagscript_permissions(actions: Dict[str, Any], *, manage_guild: bool) -> None:
+        """Gate the blocks that let a tag speak for the whole server."""
+        if manage_guild:
+            return
+        for action, block in (("overrides", "override"), ("allowed_mentions", "allowedmentions")):
+            if actions.get(action):
+                raise MissingTagPermissions(
+                    f"You must have **Manage Server** permissions to use the `{block}` block."
+                )
