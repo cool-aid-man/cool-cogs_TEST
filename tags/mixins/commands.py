@@ -198,16 +198,18 @@ class Commands(MixinMeta):
             embeds.append(e)
         await menu(ctx, embeds)
 
-    async def validate_tag_count(self, guild: discord.Guild) -> None:
+    async def validate_tag_count(self, guild: discord.Guild, *, adding: int = 1) -> None:
         global_max_limit: int = await self.config.max_tags_limit()
-        tag_count = len(self.get_unique_tags(guild))
+        # `adding` is the net number of tags the caller is about to create, so one
+        # check can cover a whole batch instead of running once per tag mid-write.
+        tag_count = len(self.get_unique_tags(guild)) + adding
         if guild:
             guild_max_limit: int = await self.config.guild(guild).max_tags_limit()
-            if tag_count >= guild_max_limit:
+            if tag_count > guild_max_limit:
                 raise TagFeedbackError(
                     f"This server has reached the limit of **{guild_max_limit}** tags."
                 )
-        elif tag_count >= global_max_limit:
+        elif tag_count > global_max_limit:
             raise TagFeedbackError(
                 f"You have reached the limit of **{global_max_limit}** global tags."
             )

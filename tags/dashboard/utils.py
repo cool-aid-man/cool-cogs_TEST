@@ -38,6 +38,10 @@ def get_tags_cog(
 # `tagscript_limit` is supplied via the web_content dict rather than hardcoded:
 # the JS-built row and the server-rendered field must agree with the wtforms
 # Length validator, or a new tag is silently truncated by the browser.
+#
+# `original_name` is empty here and only here: a JS-built row is a brand new tag,
+# and that empty value is what tells the save handler to create rather than rename.
+# Server-rendered rows get theirs from `hidden_tag()`.
 WEB_CONTENT: Final[
     str
 ] = """
@@ -56,6 +60,7 @@ WEB_CONTENT: Final[
             }
             newRow.innerHTML = horizontal + `
                 <input id="tags_form_tags-${tag_index}-csrf_token" name="tags_form_tags-${tag_index}-csrf_token" type="hidden" value="{{ csrf_token() }}">
+                <input id="tags_form_tags-${tag_index}-original_name" name="tags_form_tags-${tag_index}-original_name" type="hidden" value="">
                 <div class="col-md-5">
                     <div class="form-group">
                         <input class="form-control form-control-default" id="tags_form_tags-${tag_index}-tag_name" maxlength="300" name="tags_form_tags-${tag_index}-tag_name" required type="text" value="" placeholder="Name">

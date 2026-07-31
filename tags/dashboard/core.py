@@ -1,5 +1,5 @@
 import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import discord
 from redbot.core import commands
@@ -15,6 +15,102 @@ class DashboardMixin(MixinMeta):
     @commands.Cog.listener()
     async def on_dashboard_cog_add(self, dashboard_cog: commands.Cog):
         dashboard_cog.rpc.third_parties_handler.add_third_party(self)
+
+    @staticmethod
+    def first_duplicate(values: List[str]) -> Optional[str]:
+        seen: Set[str] = set()
+        for value in values:
+            if value in seen:
+                return value
+            seen.add(value)
+        return None
+
+    def tag_name_conflict(self, guild: Optional[discord.Guild], tag_name: str) -> Optional[str]:
+        """
+        Repeat the `TagName` converter's checks for a name the dashboard is about
+        to claim - the dashboard builds its own form and never runs converters.
+        Scope matches the commands: guild pages ignore global tags, the global
+        page ignores guild tags.
+        """
+        if self.bot.get_command(tag_name) is not None:
+            return f"`{tag_name}` is already a registered command."
+        if guild is not None:
+            tag: Optional[Tag] = self.get_tag(guild, tag_name, check_global=False)
+        else:
+            tag = self.get_tag(None, tag_name, global_priority=True)
+        if tag is not None:
+            return f"`{tag_name}` is already a registered tag or alias."
+        return None
+
+    async def save_dashboard_tags(
+        self,
+        user: discord.User,
+        guild: Optional[discord.Guild],
+        tags_form: Any,
+        existing_tags: Dict[str, Tag],
+    ) -> Optional[str]:
+        """
+        Resolve and check the whole submission, then apply it. Returns a warning to
+        show the user, or None on success.
+
+        Two passes on purpose: a check that runs mid-write isn't a check. The old
+        single loop wrote tags to config one at a time and returned on the first
+        failure, leaving the save half-applied and skipping the deletions entirely.
+        """
+        rows: List[Tuple[Optional[str], str, str]] = [
+            (row.original_name.data or None, row.tag_name.data, row.tagscript.data)
+            for row in tags_form.tags
+        ]
+        for values in ([name for _, name, _ in rows], [old for old, _, _ in rows if old]):
+            # A dict comprehension used to collapse these silently, so one of the
+            # two rows was dropped without a word.
+            if duplicate := self.first_duplicate(values):
+                return f"`{duplicate}` is listed twice, so nothing was saved."
+
+        renames: List[Tuple[Tag, str]] = []
+        edits: List[Tuple[Tag, str]] = []
+        creations: List[Tuple[str, str]] = []
+        handled: Set[str] = set()
+        for original_name, tag_name, tagscript in rows:
+            tag = existing_tags.get(original_name) if original_name else None
+            if tag is None:
+                creations.append((tag_name, tagscript))
+                continue
+            handled.add(original_name)
+            if tag_name != original_name:
+                if conflict := self.tag_name_conflict(guild, tag_name):
+                    return f"{conflict} `{original_name}` was not renamed, and nothing was saved."
+                renames.append((tag, tag_name))
+            if tagscript != tag.tagscript:
+                edits.append((tag, tagscript))
+        deletions: List[Tag] = [tag for name, tag in existing_tags.items() if name not in handled]
+
+        if (adding := len(creations) - len(deletions)) > 0:
+            try:
+                await self.validate_tag_count(guild, adding=adding)
+            except TagFeedbackError as error:
+                return f"{error} Nothing was saved."
+
+        # Nothing above this line writes anything.
+        for tag, new_name in renames:
+            await tag.rename(new_name)
+        for tag, tagscript in edits:
+            await tag.edit_tagscript(tagscript)
+        # Deletions before creations, so a name freed by either a rename or a
+        # deletion is available to a new row in the same save.
+        for tag in deletions:
+            await tag.delete()
+        for tag_name, tagscript in creations:
+            tag = get_tags_cog(
+                self.bot,
+                tag_name,
+                tagscript,
+                guild_id=guild.id if guild is not None else None,
+                author_id=user.id,
+                created_at=datetime.datetime.now(tz=datetime.timezone.utc),
+            )
+            await tag.initialize()
+        return None
 
     async def get_dashboard_page(
         self, user: discord.User, guild: Optional[discord.Guild], **kwargs: Any
@@ -39,6 +135,10 @@ class DashboardMixin(MixinMeta):
                 return super().__call__(**kwargs)
 
         class TagForm(kwargs["Form"]):
+            # Rendered by the row's `hidden_tag()`, and carries the name the row was
+            # rendered with: a row has no other identity, so without this a changed
+            # `tag_name` is indistinguishable from a delete plus a create.
+            original_name: wtforms.HiddenField = wtforms.HiddenField()
             tag_name: wtforms.StringField = wtforms.StringField(
                 "Name",
                 validators=[
@@ -67,6 +167,7 @@ class DashboardMixin(MixinMeta):
                 for name, tagscript in tags.items():
                     self.tags.append_entry(
                         {
+                            "original_name": name,
                             "tag_name": name,
                             "tagscript": tagscript,
                         }
@@ -95,37 +196,19 @@ class DashboardMixin(MixinMeta):
             }
         )
         if tags_form.validate_on_submit() and await tags_form.validate_dpy_converters():
-            tags: Dict[Any, Any] = {
-                tag.tag_name.data: tag.tagscript.data for tag in tags_form.tags
-            }
-            for tag_name, tagscript in tags.items():
-                if tag_name not in existing_tags:
-                    try:
-                        await self.validate_tag_count(guild)
-                    except TagFeedbackError as error:
-                        return {
-                            "status": 1,
-                            "notifications": [
-                                {
-                                    "message": str(error),
-                                    "category": "warning",
-                                }
-                            ],
+            warning: Optional[str] = await self.save_dashboard_tags(
+                user, guild, tags_form, existing_tags
+            )
+            if warning is not None:
+                return {
+                    "status": 1,
+                    "notifications": [
+                        {
+                            "message": warning,
+                            "category": "warning",
                         }
-                    tag: Tag = get_tags_cog(
-                        self.bot,
-                        tag_name,
-                        tagscript,
-                        guild_id=guild.id if guild is not None else None,
-                        author_id=user.id,
-                        created_at=datetime.datetime.now(tz=datetime.timezone.utc),
-                    )
-                    await tag.initialize()
-                elif tagscript != existing_tags[tag_name].tagscript:
-                    await existing_tags[tag_name].edit_tagscript(tagscript)
-            for tag_name in existing_tags:
-                if tag_name not in tags:
-                    await existing_tags[tag_name].delete()
+                    ],
+                }
             return {
                 "status": 0,
                 "notifications": [
