@@ -32,32 +32,56 @@ from TagScriptEngine import Block, Context
 class AllowedMentionsBlock(Block):
     """
     The "allowed mentions" block attempts to enable mentioning of roles.
-    Passing no parameter enables mentioning of all roles within the message
-    content. However passing a role name or ID to the block parameter allows
-    mentioning of that specific role only. Multiple role name or IDs can be
-    included, separated by a comma ",". By default, mentioning is only
-    triggered if the execution author has "manage server" permissions. However,
-    using the "override" keyword as a payload allows mentioning to be triggered
-    by anyone.
+    Passing no parameter enables mentioning of **ALL** roles within the message
+    content.
+
+    - However passing a role name or ID to the block parameter allows mentioning of that specific role only.
+
+    - Multiple role name or IDs can be included, separated by a comma ",".
+
+    - By default, mentioning is only triggered if the execution author has "manage server" permissions.
+
+    - However, using the "override" keyword as a payload allows mentioning to be triggered by **anyone**.
+
+    .. important::
+
+        **Creating** (or editing) a tag that uses this block requires the
+        **Manage Server** permission - tag authors without it can't add
+        the block.
 
     **Usage:** ``{allowedmentions(<role, None>):["override", None]}``
 
-    **Aliases:** ``mentions``
+    **Aliases:** ``allowedmention, mentions``
 
     **Payload:** "override", None
 
     **Parameter:** role, None
 
+    **Behaviour Reference:**
+
+    +---------------------------------------+---------------+-------------------+---------------------------+
+    | Syntax                                | Override-Flag | Scope             | Invoke-time trigger       |
+    +=======================================+===============+===================+===========================+
+    | ``{allowedmentions}``                 | No            | All roles         | Manage Server / Bot Owner |
+    +---------------------------------------+---------------+-------------------+---------------------------+
+    | ``{allowedmentions:override}``        | Yes           | All roles         | Anyone                    |
+    +---------------------------------------+---------------+-------------------+---------------------------+
+    | ``{allowedmentions(@role)}``          | No            | Specified role(s) | Manage Server / Bot Owner |
+    +---------------------------------------+---------------+-------------------+---------------------------+
+    | ``{allowedmentions(@role):override}`` | Yes           | Specified role(s) | Anyone                    |
+    +---------------------------------------+---------------+-------------------+---------------------------+
+
     **Examples:** ::
 
         {allowedmentions}
         {allowedmentions:override}
+        {allowedmention:override}
         {allowedmentions(@Admin, Moderator):override}
         {allowedmentions(763522431151112265, 812949167190048769)}
         {mentions(763522431151112265, 812949167190048769):override}
     """
 
-    ACCEPTED_NAMES: ClassVar[Tuple[str, ...]] = ("allowedmentions", "mentions")
+    ACCEPTED_NAMES: ClassVar[Tuple[str, ...]] = ("allowedmentions", "allowedmention", "mentions")
     PAYLOADS: ClassVar[Tuple[str, ...]] = ("override",)
 
     @classmethod

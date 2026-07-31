@@ -30,7 +30,7 @@ import logging
 import re
 import time
 from copy import copy
-from typing import Any, Coroutine, Dict, List, Optional, Type, Union
+from typing import Any, Coroutine, Dict, List, Optional, Set, Type, Union
 
 import discord
 import TagScriptEngine as tse
@@ -77,6 +77,12 @@ class Processor(MixinMeta):
 
     # How long a fetched banner url is reused before another fetch is allowed.
     BANNER_CACHE_TTL: int = 1800  # 30 minutes
+    # Hard cap on cached banner entries so the cache can't grow unbounded.
+    BANNER_CACHE_MAX: int = 1024
+
+    # The `uses` counter is persisted every Nth use instead of on every
+    # invocation; the remainder is flushed on cog unload.
+    USES_PERSIST_INTERVAL: int = 10
 
     def __init__(self) -> None:
         self.role_converter: commands.RoleConverter = commands.RoleConverter()
@@ -87,17 +93,26 @@ class Processor(MixinMeta):
         # user id -> (monotonic fetch time, banner url or ""). Shared across all
         # tags so a banner is fetched at most once per TTL window per user.
         self._banner_cache: Dict[int, tuple] = {}
+        # Tags whose `uses` counter has unpersisted increments.
+        self._dirty_tags: Set[Tag] = set()
         # Per-invoker throttle on banner *fetches* (cache misses only). Cache
         # hits never consume this, so re-reading a cached banner is unlimited.
         self._banner_cooldown: commands.CooldownMapping = commands.CooldownMapping.from_cooldown(
             1, 10.0, commands.BucketType.user
         )
 
-        self.bot.add_dev_env_value("tse", lambda ctx: tse)
+        with contextlib.suppress(ValueError, TypeError, RuntimeError):
+            self.bot.add_dev_env_value("tse", lambda ctx: tse)
         super().__init__()
 
     async def cog_unload(self) -> None:
         self.bot.remove_dev_env_value("tse")
+        # Flush use counters that haven't hit the persist interval yet. Skip
+        # tags that are no longer cached (deleted) so they aren't resurrected.
+        for tag in self._dirty_tags:
+            if tag.cache_path.get(tag.name) is tag:
+                await tag.update_config()
+        self._dirty_tags.clear()
         await super().cog_unload()
 
     async def initialize_interpreter(self, data: Optional[Dict[str, Any]] = None) -> None:
@@ -267,6 +282,13 @@ class Processor(MixinMeta):
         except discord.HTTPException:
             return cached[1] if cached is not None else None
         url = user.banner.url if user.banner else ""
+        if len(self._banner_cache) >= self.BANNER_CACHE_MAX:
+            for uid, (ts, _) in list(self._banner_cache.items()):
+                if now - ts >= self.BANNER_CACHE_TTL:
+                    del self._banner_cache[uid]
+            if len(self._banner_cache) >= self.BANNER_CACHE_MAX:
+                oldest = min(self._banner_cache, key=lambda uid: self._banner_cache[uid][0])
+                del self._banner_cache[oldest]
         self._banner_cache[user_id] = (now, url)
         return url
 
@@ -291,7 +313,13 @@ class Processor(MixinMeta):
         seed_variables.update(seed)
 
         output = await tag.run(seed_variables, **kwargs)
-        await tag.update_config()
+        # Persisting `uses` on every invocation is a config write per use on a
+        # busy guild; batch it every USES_PERSIST_INTERVAL uses instead.
+        if tag.uses % self.USES_PERSIST_INTERVAL == 0:
+            await tag.update_config()
+            self._dirty_tags.discard(tag)
+        else:
+            self._dirty_tags.add(tag)
         dispatch_prefix = "tag" if tag.guild_id else "g-tag"
         self.bot.dispatch("commandstats_action_v2", f"{dispatch_prefix}:{tag}", ctx.guild)
         to_gather = []
@@ -328,7 +356,10 @@ class Processor(MixinMeta):
 
             if actions.get("commands"):
                 for command in actions["commands"]:
-                    if command.split()[0] == "invoketag":
+                    split = command.split()
+                    if not split:  # e.g. {c: } — a whitespace-only payload
+                        continue
+                    if split[0] == "invoketag":
                         await ctx.send("Tag looping isn't allowed.")
                         return
                     new = copy(ctx.message)
@@ -427,7 +458,7 @@ class Processor(MixinMeta):
         if allowed_mentions := actions.get("allowed_mentions"):
             if isinstance(ctx.author, discord.Member):
                 if (
-                    self.bot.is_owner(ctx.author)
+                    await self.bot.is_owner(ctx.author)
                     or ctx.author.guild_permissions.manage_guild
                     or allowed_mentions.get("override", False)
                 ):
@@ -534,8 +565,7 @@ class Processor(MixinMeta):
 
     async def _get_roles(self, ctx: commands.Context, mentions: List[str]) -> List[discord.Role]:
         tasks: List[Coroutine[Any, Any, Optional[discord.Role]]] = [
-            await asyncio.to_thread(self._convert_roles_silently, ctx, argument)
-            for argument in mentions
+            self._convert_roles_silently(ctx, argument) for argument in mentions
         ]
         converted: List[Optional[discord.Role]] = await asyncio.gather(*tasks)
         return [role for role in converted if role is not None]

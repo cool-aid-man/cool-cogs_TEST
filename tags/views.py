@@ -63,7 +63,12 @@ class ConfirmationView(BaseView):
 
     async def on_timeout(self) -> None:
         self.disable_items()
-        await self.message.edit(view=self)
+        if self.message is None:
+            return
+        try:
+            await self.message.edit(view=self)
+        except discord.HTTPException:
+            pass  # the message was deleted or is otherwise unreachable
 
     @classmethod
     async def confirm(
@@ -186,4 +191,9 @@ class PaginatedView(BaseView):
 
     async def on_timeout(self) -> None:
         self.disable_items()
-        await self.message.edit(view=self)
+        if self.message is None:
+            return
+        try:
+            await self.message.edit(view=self)
+        except discord.HTTPException:
+            pass  # the message was deleted or is otherwise unreachable

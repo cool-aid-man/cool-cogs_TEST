@@ -5,7 +5,7 @@ import discord
 from redbot.core import commands
 
 from ..abc import MixinMeta
-from ..converters import TagConverter
+from ..converters import TagScriptConverter
 from ..errors import TagFeedbackError
 from ..objects import Tag
 from .utils import WEB_CONTENT, dashboard_page, get_tags_cog
@@ -21,6 +21,8 @@ class DashboardMixin(MixinMeta):
     ) -> Dict[str, Any]:
         import wtforms
         from markupsafe import Markup
+
+        from ..core import TAGSCRIPT_LIMIT
 
         class MarkdownTextAreaField(wtforms.TextAreaField):
             def __call__(
@@ -49,8 +51,10 @@ class DashboardMixin(MixinMeta):
                 "Script",
                 validators=[
                     wtforms.validators.InputRequired(),
-                    wtforms.validators.Length(max=1700),
-                    kwargs["DpyObjectConverter"](TagConverter),
+                    wtforms.validators.Length(max=TAGSCRIPT_LIMIT),
+                    # TagScriptConverter runs validate_tagscript, which also
+                    # enforces the override/allowedmentions permission gates.
+                    kwargs["DpyObjectConverter"](TagScriptConverter),
                 ],
             )
 
@@ -74,10 +78,14 @@ class DashboardMixin(MixinMeta):
                     entry for entry in self.tags.entries if entry.csrf_token.data is not None
                 ]
 
+        # The cache maps aliases to the same Tag object as the real name; key by
+        # tag.name only, otherwise the deletion loop below would see alias keys
+        # missing from the form and delete perfectly healthy tags.
         if guild is not None:
-            existing_tags: Dict[str, Tag] = self.guild_tag_cache[guild.id].copy()
+            cache = self.guild_tag_cache[guild.id]
         else:
-            existing_tags: Dict[str, Tag] = self.global_tag_cache.copy()
+            cache = self.global_tag_cache
+        existing_tags: Dict[str, Tag] = {tag.name: tag for tag in cache.values()}
         tags_form: TagsForm = TagsForm(
             {
                 tag.name: tag.tagscript
