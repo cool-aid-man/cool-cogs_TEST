@@ -68,27 +68,6 @@ def paginate(
     return Page(items[start : start + per_page], page, pages, total, per_page)
 
 
-def page_numbers(page: int, pages: int, *, window: int = 2) -> List[Optional[int]]:
-    """
-    Page numbers to link: always the first and last, plus `window` either side of
-    the current one. `None` marks a gap, rendered as an ellipsis. Without this you
-    can only step one page at a time, which is useless at 100 pages.
-    """
-    if pages <= 1:
-        return []
-    wanted = {1, pages} | {p for p in range(page - window, page + window + 1) if 1 <= p <= pages}
-    numbers: List[Optional[int]] = []
-    previous = 0
-    for number in sorted(wanted):
-        if previous and number - previous == 2:
-            numbers.append(number - 1)  # an ellipsis hiding one page is just noise
-        elif previous and number - previous > 2:
-            numbers.append(None)
-        numbers.append(number)
-        previous = number
-    return numbers
-
-
 def search_tags(tags: List[Tag], query: str) -> List[Tag]:
     """Case-insensitive substring match over name, aliases and script."""
     needle = query.casefold()
@@ -175,7 +154,7 @@ WEB_CONTENT: Final[
                     </div>
                 </div>
                 <div class="col-md-12 d-flex justify-content-end align-items-center">
-                    <a href="javascript:void(0);" onclick="this.parentElement.parentNode.remove();" class="text-danger mr-3"><i class="fa fa-minus-circle"></i> Delete Tag</a>
+                    <a href="javascript:void(0);" onclick="this.parentElement.parentNode.remove();" class="text-danger me-3 mr-3"><i class="fa fa-minus-circle"></i> Delete Tag</a>
                 </div>
             `
             element.parentNode.insertBefore(newRow, element);

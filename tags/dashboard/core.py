@@ -17,7 +17,6 @@ from .utils import (
     dashboard_page,
     first_duplicate,
     get_tags_cog,
-    page_numbers,
     paginate,
     search_tags,
 )
@@ -179,30 +178,25 @@ class DashboardMixin(MixinMeta):
     def render_pagination(self, current: Page, query: str) -> List[str]:
         """
         The counter always renders - it is the only place the tag total is shown, and
-        a one-page server getting nothing at all read as broken.
+        a one-page server getting nothing at all read as broken. Past one page the
+        page number itself becomes the jump control, so 1 -> 100 is one action.
         """
-        counter = "    <small class='text-muted'>Page {} of {} &middot; {} tag{}</small>".format(
-            current.page, current.pages, current.total, "" if current.total == 1 else "s"
-        )
+        tags = "{} tag{}".format(current.total, "" if current.total == 1 else "s")
         if current.pages <= 1:
             return [
                 "<div class='d-flex justify-content-center align-items-center mt-3'>",
-                counter,
+                f"    <small class='text-muted'>Page 1 of 1 &middot; {tags}</small>",
                 "</div>",
             ]
+        options = "".join(
+            "<option value='{}'{}>{}</option>".format(
+                self.page_url(number, current.per_page, query),
+                " selected" if number == current.page else "",
+                number,
+            )
+            for number in range(1, current.pages + 1)
+        )
         step = "    <a href='{}' class='text-primary'>{}</a>"
-        jumps: List[str] = []
-        for number in page_numbers(current.page, current.pages):
-            if number is None:
-                jumps.append("        <span class='text-muted mx-1'>&hellip;</span>")
-            elif number == current.page:
-                jumps.append(f"        <strong class='mx-1'>{number}</strong>")
-            else:
-                jumps.append(
-                    "        <a href='{}' class='text-primary mx-1'>{}</a>".format(
-                        self.page_url(number, current.per_page, query), number
-                    )
-                )
         return [
             "<div class='d-flex justify-content-between align-items-center mt-3'>",
             (
@@ -212,10 +206,12 @@ class DashboardMixin(MixinMeta):
                 if current.has_prev
                 else "    <span class='text-muted'>&laquo; Previous</span>"
             ),
-            "    <div class='d-flex align-items-center'>",
-            *jumps,
-            "    </div>",
-            counter,
+            "    <small class='text-muted d-flex align-items-center'>Page",
+            "        <select onchange='window.location.search = this.value;'"
+            " class='form-control form-control-sm d-inline-block w-auto mx-1'"
+            f" aria-label='Jump to page'>{options}</select>",
+            f"        of {current.pages} &middot; {tags}",
+            "    </small>",
             (
                 step.format(
                     self.page_url(current.page + 1, current.per_page, query), "Next &raquo;"
@@ -234,16 +230,20 @@ class DashboardMixin(MixinMeta):
         """
         from markupsafe import escape
 
+        # ms-*/me-*, not ml-*/mr-*: the theme is Bootstrap 5 (its own markup uses
+        # `form-switch` and `ms-0`), where the BS4 names render no margin at all.
         html: List[str] = [
             "<form action='' method='GET' role='search' class='d-flex align-items-center mb-3'>",
             f"    <input type='hidden' name='per_page' value='{per_page}' />",
             "    <input type='search' name='q' class='form-control form-control-default'"
             f" value='{escape(query)}' placeholder='Search tags by name or content' />",
-            "    <button type='submit' class='btn btn-sm bg-gradient-primary mb-0 ml-2'>Search</button>",
+            "    <button type='submit' class='btn btn-sm bg-gradient-primary mb-0 ms-2 ml-2'>"
+            "Search</button>",
         ]
         if query:
             html.append(
-                "    <a href='?per_page={}' class='text-muted ml-2'>Clear</a>".format(per_page)
+                "    <a href='?per_page={}' class='btn btn-sm btn-outline-secondary mb-0 ms-2 ml-2'>"
+                "Clear</a>".format(per_page)
             )
         html.append("</form>")
         if query:
@@ -426,7 +426,7 @@ class DashboardMixin(MixinMeta):
                     "        </div>",
                     "        <div class='col-md-12 d-flex justify-content-between align-items-center'>",
                     f"            <small class='text-muted'>{self.describe_tag(existing_tags.get(tag_form.original_name.data))}</small>",
-                    "            <a href='javascript:void(0);' onclick='this.parentElement.parentNode.remove();' class='text-danger mr-3'><i class='fa fa-minus-circle'></i> Delete Tag</a>",
+                    "            <a href='javascript:void(0);' onclick='this.parentElement.parentNode.remove();' class='text-danger me-3 mr-3'><i class='fa fa-minus-circle'></i> Delete Tag</a>",
                     "        </div>",
                     "    </div>",
                 ]
@@ -436,7 +436,7 @@ class DashboardMixin(MixinMeta):
         }
         html_form.extend(
             [
-                "    <a href='javascript:void(0);' onclick='createTag(this);' class='text-success mr-3'><i class='fa fa-plus-circle'></i> Create Tag</a>",
+                "    <a href='javascript:void(0);' onclick='createTag(this);' class='text-success me-3 mr-3'><i class='fa fa-plus-circle'></i> Create Tag</a>",
                 "    <div class='text-center'>",
                 f"        {tags_form.submit()}",
                 "    </div>",
