@@ -1,5 +1,6 @@
 import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
+from urllib.parse import urlencode
 
 import discord
 from redbot.core import commands
@@ -16,7 +17,9 @@ from .utils import (
     dashboard_page,
     first_duplicate,
     get_tags_cog,
+    page_numbers,
     paginate,
+    search_tags,
 )
 
 
@@ -166,11 +169,17 @@ class DashboardMixin(MixinMeta):
         return f"Saved: {humanize_list(done)}."
 
     @staticmethod
-    def render_pagination(current: Page) -> List[str]:
+    def page_url(page: int, per_page: int, query: str) -> str:
+        """Query-only, so links keep whatever path we're on and carry the search along."""
+        params: Dict[str, Any] = {"page": page, "per_page": per_page}
+        if query:
+            params["q"] = query
+        return "?" + urlencode(params)
+
+    def render_pagination(self, current: Page, query: str) -> List[str]:
         """
         The counter always renders - it is the only place the tag total is shown, and
-        it read as broken when a one-page server got nothing at all. Only the links
-        are conditional. Hrefs are query-only, so they keep whatever path we're on.
+        a one-page server getting nothing at all read as broken.
         """
         counter = "    <small class='text-muted'>Page {} of {} &middot; {} tag{}</small>".format(
             current.page, current.pages, current.total, "" if current.total == 1 else "s"
@@ -181,22 +190,69 @@ class DashboardMixin(MixinMeta):
                 counter,
                 "</div>",
             ]
-        link = "    <a href='?page={}&per_page={}' class='text-primary'>{}</a>"
+        step = "    <a href='{}' class='text-primary'>{}</a>"
+        jumps: List[str] = []
+        for number in page_numbers(current.page, current.pages):
+            if number is None:
+                jumps.append("        <span class='text-muted mx-1'>&hellip;</span>")
+            elif number == current.page:
+                jumps.append(f"        <strong class='mx-1'>{number}</strong>")
+            else:
+                jumps.append(
+                    "        <a href='{}' class='text-primary mx-1'>{}</a>".format(
+                        self.page_url(number, current.per_page, query), number
+                    )
+                )
         return [
             "<div class='d-flex justify-content-between align-items-center mt-3'>",
             (
-                link.format(current.page - 1, current.per_page, "&laquo; Previous")
+                step.format(
+                    self.page_url(current.page - 1, current.per_page, query), "&laquo; Previous"
+                )
                 if current.has_prev
                 else "    <span class='text-muted'>&laquo; Previous</span>"
             ),
+            "    <div class='d-flex align-items-center'>",
+            *jumps,
+            "    </div>",
             counter,
             (
-                link.format(current.page + 1, current.per_page, "Next &raquo;")
+                step.format(
+                    self.page_url(current.page + 1, current.per_page, query), "Next &raquo;"
+                )
                 if current.has_next
                 else "    <span class='text-muted'>Next &raquo;</span>"
             ),
             "</div>",
         ]
+
+    @staticmethod
+    def render_search(query: str, per_page: int, matches: int, total: int) -> List[str]:
+        """
+        Its own GET form, outside the POST one - nested forms are invalid, and typing
+        here must never be able to trigger a save.
+        """
+        from markupsafe import escape
+
+        html: List[str] = [
+            "<form action='' method='GET' role='search' class='d-flex align-items-center mb-3'>",
+            f"    <input type='hidden' name='per_page' value='{per_page}' />",
+            "    <input type='search' name='q' class='form-control form-control-default'"
+            f" value='{escape(query)}' placeholder='Search tags by name or content' />",
+            "    <button type='submit' class='btn btn-sm bg-gradient-primary mb-0 ml-2'>Search</button>",
+        ]
+        if query:
+            html.append(
+                "    <a href='?per_page={}' class='text-muted ml-2'>Clear</a>".format(per_page)
+            )
+        html.append("</form>")
+        if query:
+            html.append(
+                "<small class='text-muted'>{} of {} tag{} match &quot;{}&quot;.</small>".format(
+                    matches, total, "" if total == 1 else "s", escape(query)
+                )
+            )
+        return html
 
     @staticmethod
     def describe_tag(tag: Optional[Tag]) -> str:
@@ -294,8 +350,11 @@ class DashboardMixin(MixinMeta):
             cache = self.global_tag_cache
         existing_tags: Dict[str, Tag] = {tag.name: tag for tag in cache.values()}
         extra: Dict[str, Any] = kwargs.get("extra_kwargs") or {}
+        query: str = str(extra.get("q") or "").strip()
+        all_tags: List[Tag] = sorted(existing_tags.values(), key=lambda tag: tag.name)
+        matching: List[Tag] = search_tags(all_tags, query) if query else all_tags
         current: Page = paginate(
-            sorted(existing_tags.values(), key=lambda tag: tag.name),
+            matching,
             page=extra.get("page"),
             per_page=extra.get("per_page"),
         )
@@ -330,10 +389,15 @@ class DashboardMixin(MixinMeta):
             tag.name for tag in current.items
         )
 
-        html_form: List[str] = [
-            "<form action='' method='POST' role='form' enctype='multipart/form-data'>",
-            f"    {tags_form.hidden_tag()}",
-        ]
+        html_form: List[str] = self.render_search(
+            query, current.per_page, current.total, len(all_tags)
+        )
+        html_form.extend(
+            [
+                "<form action='' method='POST' role='form' enctype='multipart/form-data'>",
+                f"    {tags_form.hidden_tag()}",
+            ]
+        )
 
         for i, tag_form in enumerate(rendered_rows):
             html_form.append("    <div class='row mb-3'>")
@@ -379,7 +443,7 @@ class DashboardMixin(MixinMeta):
                 "</form>",
             ]
         )
-        html_form.extend(self.render_pagination(current))
+        html_form.extend(self.render_pagination(current, query))
         tags_form_str: Markup = Markup("\n".join(html_form))
 
         return {
