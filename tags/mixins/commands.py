@@ -159,10 +159,10 @@ class Commands(MixinMeta):
             if response is True:
                 await ctx.send(e)
         else:
-            # escape=True: the interpreter re-reads a block's text after its
-            # inner blocks are substituted, so an unescaped "(" or ")" in user
-            # input corrupts the enclosing block and leaks the raw tagscript.
-            seed = {"args": tse.StringAdapter(args, escape=True)}
+            # Unescaped: escape_content backslashes "(" ")" ":" and "|", and
+            # nothing strips them again - they reach Discord verbatim and break
+            # every tag that splits {args} on "|" or ":".
+            seed = {"args": tse.StringAdapter(args)}
             await self.process_tag(ctx, _tag, seed_variables=seed)
 
     @commands.bot_has_permissions(embed_links=True)
