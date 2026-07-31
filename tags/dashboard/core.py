@@ -206,11 +206,15 @@ class DashboardMixin(MixinMeta):
                 if current.has_prev
                 else "    <span class='text-muted'>&laquo; Previous</span>"
             ),
-            "    <small class='text-muted d-flex align-items-center'>Page",
-            "        <select onchange='window.location.search = this.value;'"
-            " class='form-control form-control-sm d-inline-block w-auto mx-1'"
+            # Spacing lives on these spans, not on the select: the theme swaps the
+            # select for a select2 widget, so classes on it never reach what you see.
+            # The empty-value guard is for select2's clear (x), which fires onchange.
+            "    <small class='text-muted d-flex align-items-center'>",
+            "        <span class='me-2 mr-2'>Page</span>",
+            "        <select onchange='if (this.value) window.location.search = this.value;'"
+            " class='form-control form-control-sm d-inline-block w-auto'"
             f" aria-label='Jump to page'>{options}</select>",
-            f"        of {current.pages} &middot; {tags}",
+            f"        <span class='ms-2 ml-2'>of {current.pages} &middot; {tags}</span>",
             "    </small>",
             (
                 step.format(
@@ -242,7 +246,7 @@ class DashboardMixin(MixinMeta):
         ]
         if query:
             html.append(
-                "    <a href='?per_page={}' class='btn btn-sm btn-outline-secondary mb-0 ms-2 ml-2'>"
+                "    <a href='?per_page={}' class='btn btn-sm bg-gradient-secondary mb-0 ms-2 ml-2'>"
                 "Clear</a>".format(per_page)
             )
         html.append("</form>")
