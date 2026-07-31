@@ -108,9 +108,7 @@ class CommandInfoBlock(Block):
     def process(self, ctx: Context) -> Optional[str]:
         name: str = (ctx.verb.payload or "").strip()
         if not name:
-            # will_accept only checks the payload is truthy, so whitespace gets
-            # this far. Reuse the not-found message rather than echoing.
-            return "`Command Not Found`"
+            return None
         command = self.bot.get_command(name)
         if command is None:
             return f"`Command Not Found: {name}`"

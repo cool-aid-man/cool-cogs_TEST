@@ -24,7 +24,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
-from typing import ClassVar, Optional, Tuple
+from typing import Optional
 
 from TagScriptEngine import Block, Context, helper_parse_if
 
@@ -46,20 +46,16 @@ class ReplyBlock(Block):
         {reply(False)}
     """
 
-    ACCEPTED_NAMES: ClassVar[Tuple[str, ...]] = ("reply", "respond")
-
-    @classmethod
-    def will_accept(cls, ctx: Context) -> bool:
-        return super().will_accept(ctx)
+    def will_accept(self, ctx: Context) -> bool:
+        dec = ctx.verb.declaration.lower()
+        return any([dec == "reply", dec == "respond"])
 
     def process(self, ctx: Context) -> Optional[str]:
         if "reply" in ctx.response.actions.keys():
-            # Consume the repeat; None leaks the raw block text into the output.
-            return ""
+            return None
         if ctx.verb.parameter is None:
             value = True
         else:
-            # See DeleteBlock: keep the tri-state out of the action dict.
-            value = helper_parse_if(ctx.verb.parameter) or False
+            value = helper_parse_if(ctx.verb.parameter)
         ctx.response.actions["reply"] = value
         return ""

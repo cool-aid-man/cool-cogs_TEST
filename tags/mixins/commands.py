@@ -29,7 +29,7 @@ import re
 import time
 import types
 from collections import Counter
-from typing import Any, Dict, Final, List, Optional, Pattern, Tuple, Union
+from typing import Any, Dict, Final, List, Optional, Pattern, Union
 
 import discord
 import orjson
@@ -49,9 +49,9 @@ from ..converters import (
     TagScriptConverter,
 )
 from ..docs import BLOCKS
-from ..errors import TagFeedbackError, TagWorkloadExceeded
+from ..errors import TagFeedbackError
 from ..objects import Tag
-from ..utils import MAX_TAGSCRIPT_WORKLOAD, chunks, menu
+from ..utils import chunks, menu
 from ..views import ConfirmationView
 
 TAG_RE: Pattern[str] = re.compile(r"(?i)(\[p\])?\btag'?s?\b")
@@ -137,32 +137,20 @@ class Commands(MixinMeta):
         """
         Manually invoke a tag with its name and arguments.
 
-        Everything after the tag name is passed to the tag as its
-        `{args}` variable. For example, `[p]invoketag searchitem trophy`
-        runs the `searchitem` tag with `{args}` set to `trophy`.
-
-        The optional `response` flag (`True`/`False`) before the tag name
-        controls whether a "tag not found" error is sent back to the
-        channel; it defaults to `True`.
-
         Restricting this command with permissions in servers will restrict all members from invoking tags.
 
         **Examples:**
         `[p]invoketag searchitem trophy`
         `[p]invoketag donate`
-        `[p]invoketag False maybetag some args`
         """
-        response = True if response is None else response
+        response = response or True
         try:
             _tag = await TagConverter(check_global=True).convert(ctx, tag_name)
         except commands.BadArgument as e:
             if response is True:
                 await ctx.send(e)
         else:
-            # escape=True: the interpreter re-reads a block's text after its
-            # inner blocks are substituted, so an unescaped "(" or ")" in user
-            # input corrupts the enclosing block and leaks the raw tagscript.
-            seed = {"args": tse.StringAdapter(args, escape=True)}
+            seed = {"args": tse.StringAdapter(args)}
             await self.process_tag(ctx, _tag, seed_variables=seed)
 
     @commands.bot_has_permissions(embed_links=True)
@@ -177,7 +165,7 @@ class Commands(MixinMeta):
         `[p]tags`
         """
         guild = ctx.guild
-        path = self.guild_tag_cache.get(guild.id, {}) if guild else self.global_tag_cache
+        path = self.guild_tag_cache[guild.id] if guild else self.global_tag_cache
         if not path:
             return await ctx.send(
                 "This server has no tags." if guild else "No global tags have been added."
@@ -198,18 +186,16 @@ class Commands(MixinMeta):
             embeds.append(e)
         await menu(ctx, embeds)
 
-    async def validate_tag_count(self, guild: discord.Guild, *, adding: int = 1) -> None:
+    async def validate_tag_count(self, guild: discord.Guild) -> None:
         global_max_limit: int = await self.config.max_tags_limit()
-        # `adding` is the net number of tags the caller is about to create, so one
-        # check can cover a whole batch instead of running once per tag mid-write.
-        tag_count = len(self.get_unique_tags(guild)) + adding
+        tag_count = len(self.get_unique_tags(guild))
         if guild:
             guild_max_limit: int = await self.config.guild(guild).max_tags_limit()
-            if tag_count > guild_max_limit:
+            if tag_count >= guild_max_limit:
                 raise TagFeedbackError(
                     f"This server has reached the limit of **{guild_max_limit}** tags."
                 )
-        elif tag_count > global_max_limit:
+        elif tag_count >= global_max_limit:
             raise TagFeedbackError(
                 f"You have reached the limit of **{global_max_limit}** global tags."
             )
@@ -226,11 +212,7 @@ class Commands(MixinMeta):
             guild = ctx.guild
             tag = self.get_tag(guild, tag_name, check_global=False)
             kwargs["guild_id"] = guild.id
-        # Only enforce the cap when actually adding one - overwriting an
-        # existing tag doesn't change the count, and blocking it at the limit
-        # left no way to edit your way back under.
-        if not tag:
-            await self.validate_tag_count(guild)
+        await self.validate_tag_count(guild)
 
         if tag:
             tag_prefix = tag.name_prefix
@@ -245,70 +227,6 @@ class Commands(MixinMeta):
 
         tag = Tag(self, tag_name, tagscript, **kwargs)
         await ctx.send(await tag.initialize())
-
-    @staticmethod
-    def _validate_backup(data: Any, *, allowed_keys: Tuple[str, ...]) -> Dict[str, Any]:
-        """
-        Sanity-check a restore payload before it replaces live config.
-
-        Only the attachment *filename* gates a restore, and anyone can fake it.
-        Unchecked, a malformed entry reaches `Tag.from_dict` and raises KeyError
-        inside `initialize()`, leaving the tag cache half-rebuilt.
-        """
-        if not isinstance(data, dict):
-            raise commands.UserFeedbackCheckFailure(
-                "That backup file isn't a JSON object, so nothing was restored."
-            )
-        if unknown := set(data) - set(allowed_keys):
-            raise commands.UserFeedbackCheckFailure(
-                "That backup file has unexpected keys ({}), so nothing was restored.".format(
-                    humanize_list([inline(str(key)) for key in sorted(unknown)])
-                )
-            )
-        tags = data.get("tags", {})
-        if not isinstance(tags, dict):
-            raise commands.UserFeedbackCheckFailure(
-                "The `tags` entry in that backup isn't an object, so nothing was restored."
-            )
-        for name, tag in tags.items():
-            if not isinstance(tag, dict) or not isinstance(tag.get("tag"), str):
-                raise commands.UserFeedbackCheckFailure(
-                    f"The backup entry for `{name}` is malformed, so nothing was restored."
-                )
-            # `created_at` reaches datetime.fromtimestamp and `aliases` gets
-            # iterated by add_to_cache, both after config was already replaced.
-            created_at = tag.get("created_at")
-            if created_at is not None and (
-                isinstance(created_at, bool) or not isinstance(created_at, (int, float))
-            ):
-                raise commands.UserFeedbackCheckFailure(
-                    f"The backup entry for `{name}` has an invalid `created_at`, "
-                    "so nothing was restored."
-                )
-            aliases = tag.get("aliases")
-            if aliases is not None and (
-                not isinstance(aliases, list)
-                or not all(isinstance(alias, str) for alias in aliases)
-            ):
-                raise commands.UserFeedbackCheckFailure(
-                    f"The backup entry for `{name}` has invalid `aliases`, "
-                    "so nothing was restored."
-                )
-        return data
-
-    async def rename_tag(self, ctx: commands.Context, tag: Tag, new_name: str) -> None:
-        prefix = tag.name_prefix
-        msg = (
-            f"Are you sure you want to rename {prefix.lower()} `{tag}` to `{new_name}`?\n"
-            f"It keeps its **{tag.uses}** uses, its aliases and its creation date - "
-            "only the name it is invoked by changes."
-        )
-        confirmed = await ConfirmationView.confirm(
-            ctx, msg, cancel_message=f"{prefix} rename cancelled."
-        )
-        if not confirmed:
-            return
-        await ctx.send(await tag.rename(new_name))
 
     async def delete_tag(self, ctx: commands.Context, tag: Tag) -> None:
         prefix = tag.name_prefix
@@ -396,29 +314,6 @@ class Commands(MixinMeta):
         `tag unalias donate donation`
         """
         await ctx.send(await tag.remove_alias(alias))
-
-    @commands.mod_or_permissions(manage_guild=True)
-    @tag.command("rename")
-    async def tag_rename(
-        self,
-        ctx: commands.Context,
-        tag: GuildTagConverter,
-        new_name: TagName(check_global=False),
-    ):
-        """
-        Rename a tag.
-
-        The tag keeps its uses, aliases, author and creation date - only the name
-        it is invoked by changes. Use `[p]tag alias` instead if you want the tag
-        to answer to both names.
-
-        The new name is rejected if it is already a command, or an existing tag
-        or alias.
-
-        **Example:**
-        `[p]tag rename donate donation`
-        """
-        await self.rename_tag(ctx, tag, new_name)
 
     @commands.mod_or_permissions(manage_guild=True)
     @tag.command("edit", aliases=["e"])
@@ -626,21 +521,11 @@ class Commands(MixinMeta):
         """
         start = time.monotonic()
         seed = self.get_seed_from_context(ctx)
-        # charlimit like every other entry point (Tag.run, validate_tagscript):
-        # this is the command used to test a script before storing it, so it must
-        # not be more permissive than the stored path.
-        try:
-            output = self.engine.process(
-                tagscript,
-                seed_variables=seed,
-                charlimit=MAX_TAGSCRIPT_WORKLOAD,
-                dot_parameter=self.dot_parameter,
-            )
-            if self.async_enabled:
-                output = await output
-        except tse.WorkloadExceededError:
-            await ctx.send(str(TagWorkloadExceeded(MAX_TAGSCRIPT_WORKLOAD)))
-            return
+        output = self.engine.process(
+            tagscript, seed_variables=seed, dot_parameter=self.dot_parameter
+        )
+        if self.async_enabled:
+            output = await output
         end = time.monotonic()
         actions = output.actions
 
@@ -655,10 +540,7 @@ class Commands(MixinMeta):
         for page in pagify(tagscript, page_length=1024):
             e.add_field(name="Input", value=page, inline=False)
         if actions:
-            # Pagified like the others: a raw actions dict easily passes the
-            # 1024-char field limit and made the whole embed fail to send.
-            for page in pagify(str(actions), page_length=1024):
-                e.add_field(name="Actions", value=page, inline=False)
+            e.add_field(name="Actions", value=actions, inline=False)
         if output.variables:
             variables = "\n".join(
                 f"`{name}`: {type(adapter).__name__}" for name, adapter in output.variables.items()
@@ -724,24 +606,13 @@ class Commands(MixinMeta):
         msg: discord.Message = message
         assert isinstance(ctx.guild, discord.Guild)
         await ctx.typing()
-        if not msg.attachments or msg.attachments[0].filename != "tag-backup-{}.json".format(
+        if not msg.attachments and not msg.attachments[0].filename == "tag-backup-{}.json".format(
             ctx.guild.id
         ):
             raise commands.UserFeedbackCheckFailure(
                 "You must pass a message that has a backup file attachment sent by me.",
             )
-        try:
-            data = orjson.loads(await msg.attachments[0].read())
-        except orjson.JSONDecodeError:
-            raise commands.UserFeedbackCheckFailure(
-                "That backup file is not valid JSON, so nothing was restored.",
-            )
-        data = self._validate_backup(data, allowed_keys=("tags", "max_tags_limit"))
-        await self.config.guild(ctx.guild).set(data)
-        # Drop the old cache entries (and their cooldowns) so tags absent from
-        # the backup don't linger as invokable "ghosts" until the next restart.
-        for tag in set(self.guild_tag_cache.get(ctx.guild.id, {}).values()):
-            tag.remove_from_cache()
+        await self.config.guild(ctx.guild).set(orjson.loads(await msg.attachments[0].read()))
         await self.initialize()
         await ctx.tick()
         await ctx.send("Backup restored!")
@@ -787,16 +658,6 @@ class Commands(MixinMeta):
         self, ctx: commands.Context, tag: GlobalTagConverter, alias: TagName(allow_named_tags=True)
     ):
         await ctx.send(await tag.remove_alias(alias))
-
-    @tag_global.command("rename")
-    @copy_doc(tag_rename)
-    async def tag_global_rename(
-        self,
-        ctx: commands.Context,
-        tag: GlobalTagConverter,
-        new_name: TagName(global_priority=True),
-    ):
-        await self.rename_tag(ctx, tag, new_name)
 
     @tag_global.command("edit", aliases=["e"])
     @copy_doc(tag_edit)
@@ -877,33 +738,11 @@ class Commands(MixinMeta):
         message argument while replying to a message.
         """
         msg: discord.Message = message
-        if not msg.attachments or msg.attachments[0].filename != "global-tag-backup.json":
+        if not msg.attachments and not msg.attachments[0].filename == "global-tag-backup.json":
             raise commands.UserFeedbackCheckFailure(
                 "You must pass a message that has a backup file attachment sent by me.",
             )
-        try:
-            data = orjson.loads(await msg.attachments[0].read())
-        except orjson.JSONDecodeError:
-            raise commands.UserFeedbackCheckFailure(
-                "That backup file is not valid JSON, so nothing was restored.",
-            )
-        data = self._validate_backup(
-            data,
-            allowed_keys=(
-                "tags",
-                "blocks",
-                "async_enabled",
-                "dot_parameter",
-                "send_response_first",
-                "command_limit",
-                "max_tags_limit",
-            ),
-        )
-        await self.config.set(data)
-        # Drop the old cache entries (and their cooldowns) so tags absent from
-        # the backup don't linger as invokable "ghosts" until the next restart.
-        for tag in set(self.global_tag_cache.values()):
-            tag.remove_from_cache()
+        await self.config.set(orjson.loads(await msg.attachments[0].read()))
         await self.initialize()
         await ctx.tick()
         await ctx.send("Backup restored!")
