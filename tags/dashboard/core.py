@@ -284,12 +284,17 @@ class DashboardMixin(MixinMeta):
                 disable_toolbar: bool = False,
                 **kwargs: Any,
             ) -> Markup:
-                if "class" not in kwargs:
-                    kwargs["class"] = "markdown-text-area-field"
-                else:
-                    kwargs["class"] += " markdown-text-area-field"
+                # Compose the class list here: wtforms merges call kwargs *over*
+                # render_kw, so assigning "class" would drop whatever render_kw
+                # carries - which is where the theme's form-control classes live.
+                classes = [
+                    (self.render_kw or {}).get("class", ""),
+                    kwargs.pop("class", ""),
+                    "markdown-text-area-field",
+                ]
                 if disable_toolbar:
-                    kwargs["class"] += " markdown-text-area-field-toolbar-disabled"
+                    classes.append("markdown-text-area-field-toolbar-disabled")
+                kwargs["class"] = " ".join(part for part in classes if part)
                 return super().__call__(**kwargs)
 
         class TagForm(kwargs["Form"]):
