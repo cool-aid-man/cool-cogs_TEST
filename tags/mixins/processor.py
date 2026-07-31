@@ -134,6 +134,13 @@ class Processor(MixinMeta):
             tse.StopBlock(),
             tse.AssignmentBlock(),
             tse.FiftyFiftyBlock(),
+            # The getters sit here, ahead of the rest: the interpreter takes the
+            # first block that returns a value, so a variable shadows a block of
+            # the same name. `{=(del):...}{del}` must read the variable, not fire
+            # DeleteBlock and silently delete the invoking message.
+            tse.ShortCutRedirectBlock("args"),
+            tse.LooseVariableGetterBlock(),
+            tse.StrictVariableGetterBlock(),
             tse.SubstringBlock(),
             tse.EmbedBlock(),
             tse.ComponentBlock(),
@@ -165,22 +172,12 @@ class Processor(MixinMeta):
             ReactBlock(),
         ]
         custom_blocks: List[tse.Block] = [block() for block in await self.compile_blocks(data)]
-        # Getters go LAST: LooseVariableGetterBlock accepts every declaration and
-        # the interpreter takes the first block that returns a value, so anything
-        # after it loses to a same-named variable. ShortCutRedirectBlock rewrites
-        # `{1}` then defers, so it sits just before them (and after
-        # FiftyFiftyBlock, whose `50`/`5050` names are also digits).
-        variable_blocks: List[tse.Block] = [
-            tse.ShortCutRedirectBlock("args"),
-            tse.LooseVariableGetterBlock(),
-            tse.StrictVariableGetterBlock(),
-        ]
         interpreter: Union[Type[tse.AsyncInterpreter], Type[tse.Interpreter]] = (
             tse.AsyncInterpreter if data["async_enabled"] else tse.Interpreter
         )
         self.async_enabled = data["async_enabled"]
         self.engine: Union[tse.AsyncInterpreter, tse.Interpreter] = interpreter(
-            tse_blocks + tag_blocks + custom_blocks + variable_blocks
+            tse_blocks + tag_blocks + custom_blocks
         )
 
     @commands.Cog.listener()
