@@ -27,7 +27,7 @@ SOFTWARE.
 import asyncio
 from abc import ABC, abstractmethod
 from collections import defaultdict
-from typing import Any, Coroutine, Dict, List, Optional, Union
+from typing import Any, Awaitable, Callable, Coroutine, Dict, List, Optional, Tuple, Union
 
 import discord
 import TagScriptEngine as tse
@@ -187,6 +187,7 @@ class MixinMeta(ABC):
         reply: bool,
         overrides: Dict[Any, Any],
         sleeps: Optional[List[Dict[str, Any]]] = None,
+        markers: Optional[List[Tuple[Tuple[int, int], Callable[[], Awaitable[Any]]]]] = None,
     ) -> None: ...
 
     @abstractmethod

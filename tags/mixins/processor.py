@@ -31,7 +31,7 @@ import re
 import time
 from copy import copy
 from functools import partial
-from typing import Any, Awaitable, Callable, Coroutine, Dict, List, Optional, Set, Type, Union
+from typing import Any, Awaitable, Callable, Coroutine, Dict, List, Optional, Set, Tuple, Type, Union
 
 import discord
 import TagScriptEngine as tse
@@ -375,12 +375,6 @@ class Processor(MixinMeta):
                 elif response.strip():
                     await ctx.send(response[:2000])
                 return
-            if delete := actions.get("delete", False):
-                to_gather.append(self.delete_quietly(ctx))
-
-            if delete is False and (reactu := actions.get("reactu")):
-                to_gather.append(self.react_to_list(ctx, ctx.message, reactu))
-
             if actions.get("commands"):
                 for command in actions["commands"]:
                     split = command.split()
@@ -396,6 +390,22 @@ class Processor(MixinMeta):
                     new.content = ctx.prefix + command
                     command_messages.append(new)
 
+        # {delete} and {reactu} act on the invoking message at the position they
+        # were written in, so they ride along with the command/sleep steps
+        # instead of waiting for every command (and the response) to finish.
+        # Built only after the tag-looping check above, so an aborted tag
+        # neither deletes the message nor leaks an unawaited coroutine.
+        markers: List[Tuple[Tuple[int, int], Callable[[], Awaitable[Any]]]] = []
+        if delete := actions.get("delete", False):
+            markers.append((actions.get("delete_at", (0, 0)), partial(self.delete_quietly, ctx)))
+        if delete is False and (reactu := actions.get("reactu")):
+            markers.append(
+                (
+                    actions.get("reactu_at", (0, 0)),
+                    partial(self.react_to_list, ctx, ctx.message, reactu),
+                )
+            )
+
         # The tag has two side-effect phases: running its command blocks (always
         # sequential, in source order) and posting its own response
         # (text/embed/component). By default commands run first so the response
@@ -408,13 +418,18 @@ class Processor(MixinMeta):
         async def run_commands() -> None:
             # {sleep} blocks live in this phase too, so a tag with only sleeps
             # still pauses before its response is posted.
-            if command_messages or sleeps:
-                await self.process_commands(command_messages, silent, reply, overrides, sleeps)
+            if command_messages or sleeps or markers:
+                await self.process_commands(
+                    command_messages, silent, reply, overrides, sleeps, markers
+                )
 
         async def post_response() -> None:
             msg = await self.send_tag_response(ctx, actions, content, as_file=send_as_file)
             if msg and (react := actions.get("react")):
-                to_gather.append(self.react_to_list(ctx, msg, react))
+                # Start reacting right away: with responsefirst the commands run
+                # next, and none of them touch the tag's own response. The
+                # gather below still awaits it (and holds the task reference).
+                to_gather.append(asyncio.create_task(self.react_to_list(ctx, msg, react)))
 
         if self.send_response_first:
             await post_response()
@@ -521,6 +536,7 @@ class Processor(MixinMeta):
         reply: bool,
         overrides: Dict[Any, Any],
         sleeps: Optional[List[Dict[str, Any]]] = None,
+        markers: Optional[List[Tuple[Tuple[int, int], Callable[[], Awaitable[Any]]]]] = None,
     ) -> None:
         # Run the commands one after another, in the order they appeared in the
         # tagscript, letting each finish before the next starts. Any {sleep}
@@ -530,13 +546,33 @@ class Processor(MixinMeta):
         # after a failure is never awaited, which leaks the object and logs
         # "coroutine was never awaited".
         sleeps = sleeps or []
-        steps: List[Callable[[], Awaitable[Any]]] = []
+        timeline: List[Tuple[str, Callable[[], Awaitable[Any]]]] = []
         for index, message in enumerate(messages):
-            steps.extend(self._sleeps_at(sleeps, index))
-            steps.append(partial(self.process_command, message, silent, reply, overrides))
+            timeline.extend(("sleep", step) for step in self._sleeps_at(sleeps, index))
+            timeline.append(
+                ("command", partial(self.process_command, message, silent, reply, overrides))
+            )
         # Anything recorded after the final command block - including every
         # sleep in a tag that has no command blocks at all.
-        steps.extend(self._sleeps_at(sleeps, len(messages), trailing=True))
+        timeline.extend(
+            ("sleep", step) for step in self._sleeps_at(sleeps, len(messages), trailing=True)
+        )
+
+        # Markers ({delete}, {reactu}) carry the (commands, sleeps) counts seen
+        # when their block was processed. The timeline is in source order, so a
+        # marker belongs right before the first step at which those counts are
+        # reached; any still pending at the end come after the last step.
+        # Stable sort: on a tie, the processor's order (delete first) holds.
+        pending = sorted(markers or [], key=lambda marker: marker[0])
+        steps: List[Callable[[], Awaitable[Any]]] = []
+        done = {"command": 0, "sleep": 0}
+        for kind, step in timeline:
+            while pending and pending[0][0] <= (done["command"], done["sleep"]):
+                steps.append(pending.pop(0)[1])
+            steps.append(step)
+            done[kind] += 1
+        steps.extend(step for _, step in pending)
+
         for position, step in enumerate(steps):
             if position:
                 # Space out consecutive steps to avoid rate-limit bursts.
