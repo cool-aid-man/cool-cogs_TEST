@@ -331,6 +331,7 @@ class DashboardMixin(MixinMeta):
                     entry for entry in self.tags.entries if entry.csrf_token.data is not None
                 ]
 
+        await self.ensure_loaded(guild)
         # Key by `tag.name` only (excluding aliases) so missing alias keys aren't mistaken for deleted tags.
         if guild is not None:
             # .get, not [] - guild_tag_cache is a defaultdict, and indexing it on

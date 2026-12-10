@@ -175,6 +175,7 @@ class Commands(MixinMeta):
         `[p]tags`
         """
         guild = ctx.guild
+        await self.ensure_loaded(guild)
         path = self.guild_tag_cache.get(guild.id, {}) if guild else self.global_tag_cache
         if not path:
             return await ctx.send(
@@ -215,6 +216,7 @@ class Commands(MixinMeta):
         self, ctx: commands.Context, tag_name: str, tagscript: str, *, global_tag: bool = False
     ):
         kwargs = {"author_id": ctx.author.id, "created_at": ctx.message.created_at}
+        await self.ensure_loaded(ctx.guild)
 
         if global_tag:
             guild = None
@@ -489,6 +491,7 @@ class Commands(MixinMeta):
         **Example:**
         `[p]tag search notsupport`
         """
+        await self.ensure_loaded(ctx.guild)
         tags = self.search_tag(keyword, guild=ctx.guild)
         if not tags:
             return await ctx.send(f"There are no close matches for '{keyword}'.")
@@ -505,6 +508,7 @@ class Commands(MixinMeta):
         **Example:**
         `[p]tag list`
         """
+        await self.ensure_loaded(ctx.guild)
         tags = self.get_unique_tags(ctx.guild)
         if not tags:
             return await ctx.send("There are no stored tags on this server.")
@@ -514,6 +518,7 @@ class Commands(MixinMeta):
     async def show_tag_usage(
         self, ctx: commands.Context, guild: Optional[discord.Guild] = None
     ) -> None:
+        await self.ensure_loaded(guild)
         tags = self.get_unique_tags(guild)
         if not tags:
             message = "This server has no tags" if guild else "There are no global tags."

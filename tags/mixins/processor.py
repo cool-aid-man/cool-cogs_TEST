@@ -175,6 +175,7 @@ class Processor(MixinMeta):
         if not isinstance(error, commands.CommandNotFound):
             return
         message: discord.Message = ctx.message
+        await self.ensure_loaded(ctx.guild)
         tag = self.get_tag(ctx.guild, ctx.invoked_with, check_global=True)
         if tag and await self.message_eligible_as_tag(message):
             prefix = ctx.prefix

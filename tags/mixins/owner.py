@@ -423,6 +423,7 @@ class OwnerCommands(MixinMeta):
             if not guild_data.get("entries"):
                 continue
             migrated_guilds += 1
+            await self.ensure_loaded(guild_id)
             # Batch-build guild tags in memory and write once to avoid O(n²) config writes.
             tags = []
             for alias in guild_data["entries"]:
@@ -512,6 +513,7 @@ class OwnerCommands(MixinMeta):
             if not guild_data.get("commands"):
                 continue
             migrated_guilds += 1
+            await self.ensure_loaded(guild_id)
             tags = []
             for name, command in guild_data["commands"].items():
                 if not command:

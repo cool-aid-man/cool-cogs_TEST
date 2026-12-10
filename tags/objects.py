@@ -152,6 +152,7 @@ class Tag:
             await self.cog.store.put(self.scope, self.name, self.to_dict())
 
     async def initialize(self) -> str:
+        await self.cog.ensure_loaded(self.guild_id)
         self.add_to_cache()
         await self.save()
         return f"{self.name_prefix} `{self}` added."
@@ -161,6 +162,9 @@ class Tag:
         path[self.name] = self
         for alias in self.aliases:
             path[alias] = self
+        if self.guild_id:
+            self.cog._tag_scopes.add(self.guild_id)
+            self.cog._touch(self.guild_id)
 
     def remove_from_cache(self) -> None:
         path = self.cache_path
@@ -210,6 +214,8 @@ class Tag:
     async def delete(self) -> str:
         await self.cog.store.delete(self.scope, self.name)
         self.remove_from_cache()
+        if self.guild_id and not self.cache_path:
+            self.cog._tag_scopes.discard(self.guild_id)
         return f"{self.name_prefix} `{self}` deleted."
 
     async def add_alias(self, alias: str) -> str:

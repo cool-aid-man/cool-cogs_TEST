@@ -29,7 +29,7 @@ import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 TagData = Dict[str, Any]
 
@@ -182,10 +182,11 @@ class TagStore:
 
         return await self._call(read)
 
-    async def all_tags(self) -> List[Tuple[int, str, TagData]]:
-        def read() -> List[Tuple[int, str, TagData]]:
-            rows = self._db.execute("SELECT scope, name, data FROM tags")
-            return [(scope, name, json.loads(data)) for scope, name, data in rows]
+    async def scopes(self) -> Set[int]:
+        """Every server ID that has at least one tag (global tags not included)."""
+
+        def read() -> Set[int]:
+            return {scope for (scope,) in self._db.execute("SELECT DISTINCT scope FROM tags WHERE scope != 0")}
 
         return await self._call(read)
 
