@@ -43,6 +43,7 @@ from ..abc import MixinMeta
 from ..blocks import ContextVariableBlock, ConverterBlock
 from ..errors import BlockCompileError
 from ..objects import Tag
+from ..store import GLOBAL
 from ..utils import DEFAULT_COMMAND_LIMIT, MAX_COMMAND_LIMIT, menu
 from ..views import ConfirmationView
 
@@ -436,8 +437,7 @@ class OwnerCommands(MixinMeta):
                 )
                 tag.add_to_cache()
                 tags.append(tag)
-            async with self.config.guild_from_id(guild_id).tags() as stored:
-                stored.update({tag.name: tag.to_dict() for tag in tags})
+            await self.store.put_many(guild_id, {tag.name: tag.to_dict() for tag in tags})
             migrated_guild_alias += len(tags)
         await ctx.send(
             f"Migrated {migrated_guild_alias} aliases from {migrated_guilds} "
@@ -457,8 +457,7 @@ class OwnerCommands(MixinMeta):
             global_tag.add_to_cache()
             global_tags.append(global_tag)
         if global_tags:
-            async with self.config.tags() as stored:
-                stored.update({tag.name: tag.to_dict() for tag in global_tags})
+            await self.store.put_many(GLOBAL, {tag.name: tag.to_dict() for tag in global_tags})
         await ctx.send(f"Migrated {len(global_tags)} global aliases to tags.")
 
     def parse_cc_text(self, content: str) -> str:
@@ -533,9 +532,8 @@ class OwnerCommands(MixinMeta):
                     continue
                 tag.add_to_cache()
                 tags.append(tag)
-            # One config write per guild, not one per command.
-            async with self.config.guild_from_id(guild_id).tags() as stored:
-                stored.update({tag.name: tag.to_dict() for tag in tags})
+            # One store transaction per guild, not one per command.
+            await self.store.put_many(guild_id, {tag.name: tag.to_dict() for tag in tags})
             migrated_ccs += len(tags)
         message = f"Migrated {migrated_ccs} custom commands from {migrated_guilds} servers to tags."
         if failed:

@@ -36,6 +36,7 @@ from redbot.core import Config, commands
 from redbot.core.bot import Red
 
 from .objects import Tag
+from .store import TagStore
 
 
 class MixinMeta(ABC):
@@ -47,6 +48,7 @@ class MixinMeta(ABC):
     """
 
     config: Config
+    store: TagStore
     bot: Red
     session: ClientSession
     engine: Union[tse.AsyncInterpreter, tse.Interpreter]
@@ -102,7 +104,7 @@ class MixinMeta(ABC):
     async def initialize(self) -> None: ...
 
     @abstractmethod
-    async def cache_guild(self, guild_id: int, guild_data: Dict[str, Dict[str, Any]]) -> None: ...
+    async def load_scope(self, scope: int) -> None: ...
 
     @abstractmethod
     async def show_tag_usage(

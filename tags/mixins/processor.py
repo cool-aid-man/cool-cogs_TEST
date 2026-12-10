@@ -103,7 +103,7 @@ class Processor(MixinMeta):
         # tags that are no longer cached (deleted) so they aren't resurrected.
         for tag in self._dirty_tags:
             if tag.cache_path.get(tag.name) is tag:
-                await tag.update_config()
+                await tag.save()
         self._dirty_tags.clear()
         await super().cog_unload()
 
@@ -321,7 +321,7 @@ class Processor(MixinMeta):
             )
             return
         if tag.uses % self.USES_PERSIST_INTERVAL == 0:
-            await tag.update_config()
+            await tag.save()
             self._dirty_tags.discard(tag)
         else:
             self._dirty_tags.add(tag)

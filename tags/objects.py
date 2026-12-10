@@ -25,13 +25,12 @@ SOFTWARE.
 """
 
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, Dict, Final, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, Final, List, Optional, Tuple
 
 import discord
 import TagScriptEngine as tse
 from redbot.core import Config, commands
 from redbot.core.bot import Red
-from redbot.core.config import Group
 from redbot.core.utils.chat_formatting import box, humanize_list, humanize_number, inline, pagify
 
 from .errors import TagAliasError
@@ -111,8 +110,8 @@ class Tag:
         )
 
     @property
-    def config_path(self) -> Union[Group, Config]:
-        return self.config.guild_from_id(self.guild_id) if self.guild_id else self.config
+    def scope(self) -> int:
+        return self.guild_id or 0
 
     @property
     def guild(self) -> Optional[discord.Guild]:
@@ -148,14 +147,13 @@ class Tag:
         )
         return await output if cog.async_enabled else output
 
-    async def update_config(self) -> None:
+    async def save(self) -> None:
         if self._real_tag:
-            async with self.config_path.tags() as t:
-                t[self.name] = self.to_dict()
+            await self.cog.store.put(self.scope, self.name, self.to_dict())
 
     async def initialize(self) -> str:
         self.add_to_cache()
-        await self.update_config()
+        await self.save()
         return f"{self.name_prefix} `{self}` added."
 
     def add_to_cache(self) -> None:
@@ -210,8 +208,7 @@ class Tag:
         }
 
     async def delete(self) -> str:
-        async with self.config_path.tags() as t:
-            del t[self.name]
+        await self.cog.store.delete(self.scope, self.name)
         self.remove_from_cache()
         return f"{self.name_prefix} `{self}` deleted."
 
@@ -227,7 +224,7 @@ class Tag:
 
         self._aliases.append(alias)
         self.cache_path[alias] = self
-        await self.update_config()
+        await self.save()
         return f"`{alias}` has been added as an alias to {self.name_prefix.lower()} `{self}`."
 
     async def remove_alias(self, alias: str) -> str:
@@ -236,17 +233,15 @@ class Tag:
 
         self._aliases.remove(alias)
         del self.cache_path[alias]
-        await self.update_config()
+        await self.save()
         return f"Alias `{alias}` removed from {self.name_prefix.lower()} `{self}`."
 
     async def rename(self, new_name: str) -> str:
         old_name, old_cooldown_key = self.name, self.cooldown_key
         self.name = new_name
-        # Re-key config and cache in-place to preserve tag attributes and alias pointers without recreating the object.
+        # Re-key store and cache in-place to preserve tag attributes and alias pointers without recreating the object.
         if self._real_tag:
-            async with self.config_path.tags() as t:
-                t.pop(old_name, None)
-                t[new_name] = self.to_dict()
+            await self.cog.store.rename(self.scope, old_name, new_name, self.to_dict())
         path = self.cache_path
         path.pop(old_name, None)
         path[new_name] = self
@@ -258,13 +253,13 @@ class Tag:
     async def edit_tagscript(self, tagscript: str) -> str:
         old_tagscript = len(self.tagscript)
         self.tagscript = tagscript
-        await self.update_config()
+        await self.save()
         return f"Edited `{self}`'s tagscript from **{hn(old_tagscript)}** to **{hn(len(self.tagscript))}** characters."
 
     async def append_tagscript(self, tagscript: str) -> str:
         old_tagscript = len(self.tagscript)
         self.tagscript += f"\n{tagscript}"
-        await self.update_config()
+        await self.save()
         return f"Edited `{self}`'s tagscript from **{hn(old_tagscript)}** to **{hn(len(self.tagscript))}** characters."
 
     async def get_info(self, ctx: commands.Context) -> discord.Embed:

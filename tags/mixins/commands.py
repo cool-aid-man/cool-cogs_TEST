@@ -51,6 +51,7 @@ from ..converters import (
 from ..docs import BLOCKS
 from ..errors import TagFeedbackError, TagWorkloadExceeded
 from ..objects import Tag
+from ..store import GLOBAL
 from ..utils import MAX_TAGSCRIPT_WORKLOAD, chunks, menu
 from ..views import ConfirmationView
 
@@ -684,7 +685,10 @@ class Commands(MixinMeta):
         """
         assert isinstance(ctx.guild, discord.Guild)
         async with ctx.typing():
-            guild_data: Dict[str, Any] = await self.config.guild(ctx.guild).all()
+            guild_data: Dict[str, Any] = {
+                "tags": await self.store.scope_tags(ctx.guild.id),
+                "max_tags_limit": await self.config.guild(ctx.guild).max_tags_limit(),
+            }
             file: discord.File = text_to_file(
                 orjson.dumps(guild_data, option=orjson.OPT_INDENT_2).decode("UTF-8"),
                 filename="tag-backup-{}.json".format(ctx.guild.id),
@@ -723,12 +727,12 @@ class Commands(MixinMeta):
                 "That backup file is not valid JSON, so nothing was restored.",
             )
         data = self._validate_backup(data, allowed_keys=("tags", "max_tags_limit"))
-        await self.config.guild(ctx.guild).set(data)
-        # Drop the old cache entries (and their cooldowns) so tags absent from
-        # the backup don't linger as invokable "ghosts" until the next restart.
-        for tag in set(self.guild_tag_cache.get(ctx.guild.id, {}).values()):
-            tag.remove_from_cache()
-        await self.initialize()
+        await self.store.replace_scope(ctx.guild.id, data.get("tags", {}))
+        if "max_tags_limit" in data:
+            await self.config.guild(ctx.guild).max_tags_limit.set(data["max_tags_limit"])
+        else:
+            await self.config.guild(ctx.guild).max_tags_limit.clear()
+        await self.load_scope(ctx.guild.id)
         await ctx.tick()
         await ctx.send("Backup restored!")
 
@@ -840,7 +844,7 @@ class Commands(MixinMeta):
         """
         Backup all the global tag data.
         """
-        global_data: Dict[str, Any] = await self.config.all()
+        global_data: Dict[str, Any] = {**await self.config.all(), "tags": await self.store.scope_tags(GLOBAL)}
         file: discord.File = text_to_file(
             orjson.dumps(global_data, option=orjson.OPT_INDENT_2).decode("UTF-8"),
             filename="global-tag-backup.json",
@@ -885,11 +889,9 @@ class Commands(MixinMeta):
                 "max_tags_limit",
             ),
         )
-        await self.config.set(data)
-        # Drop the old cache entries (and their cooldowns) so tags absent from
-        # the backup don't linger as invokable "ghosts" until the next restart.
-        for tag in set(self.global_tag_cache.values()):
-            tag.remove_from_cache()
-        await self.initialize()
+        await self.store.replace_scope(GLOBAL, data.get("tags", {}))
+        await self.config.set({key: value for key, value in data.items() if key != "tags"})
+        await self.initialize_interpreter()
+        await self.load_scope(GLOBAL)
         await ctx.tick()
         await ctx.send("Backup restored!")
