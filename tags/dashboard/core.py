@@ -27,23 +27,6 @@ class DashboardMixin(MixinMeta):
     async def on_dashboard_cog_add(self, dashboard_cog: commands.Cog):
         dashboard_cog.rpc.third_parties_handler.add_third_party(self)
 
-    def tag_name_conflict(self, guild: Optional[discord.Guild], tag_name: str) -> Optional[str]:
-        """
-        Repeat the `TagName` converter's checks for a name the dashboard is about
-        to claim - the dashboard builds its own form and never runs converters.
-        Scope matches the commands: guild pages ignore global tags, the global
-        page ignores guild tags.
-        """
-        if self.bot.get_command(tag_name) is not None:
-            return f"`{tag_name}` is already a registered command."
-        if guild is not None:
-            tag: Optional[Tag] = self.get_tag(guild, tag_name, check_global=False)
-        else:
-            tag = self.get_tag(None, tag_name, global_priority=True)
-        if tag is not None:
-            return f"`{tag_name}` is already a registered tag or alias."
-        return None
-
     async def save_dashboard_tags(
         self,
         user: discord.User,
@@ -130,13 +113,13 @@ class DashboardMixin(MixinMeta):
 
         # Nothing above this line writes anything.
         for tag, new_name in renames:
-            await tag.rename(new_name)
+            await tag.rename(new_name, actor=user)
         for tag, tagscript in edits:
-            await tag.edit_tagscript(tagscript)
+            await tag.edit_tagscript(tagscript, actor=user)
         # Deletions before creations, so a name freed by either a rename or a
         # deletion is available to a new row in the same save.
         for tag in deletions:
-            await tag.delete()
+            await tag.delete(actor=user)
         for tag_name, tagscript in creations:
             tag = get_tags_cog(
                 self.bot,
@@ -146,7 +129,7 @@ class DashboardMixin(MixinMeta):
                 author_id=user.id,
                 created_at=datetime.datetime.now(tz=datetime.timezone.utc),
             )
-            await tag.initialize()
+            await tag.initialize(actor=user)
         return SaveResult(summary=self.describe_save(renames, edits, creations, deletions))
 
     @staticmethod

@@ -50,7 +50,7 @@ from ..converters import (
 )
 from ..docs import BLOCKS
 from ..errors import TagFeedbackError, TagWorkloadExceeded
-from ..objects import Tag
+from ..objects import Tag, dispatch_tag_change
 from ..store import GLOBAL
 from ..utils import MAX_TAGSCRIPT_WORKLOAD, chunks, menu
 from ..views import ConfirmationView
@@ -237,11 +237,11 @@ class Commands(MixinMeta):
             )
             if not confirmed:
                 return
-            await ctx.send(await tag.edit_tagscript(tagscript))
+            await ctx.send(await tag.edit_tagscript(tagscript, actor=ctx.author))
             return
 
         tag = Tag(self, tag_name, tagscript, **kwargs)
-        await ctx.send(await tag.initialize())
+        await ctx.send(await tag.initialize(actor=ctx.author))
 
     @staticmethod
     def _validate_backup(data: Any, *, allowed_keys: Tuple[str, ...]) -> Dict[str, Any]:
@@ -303,7 +303,7 @@ class Commands(MixinMeta):
         )
         if not confirmed:
             return
-        await ctx.send(await tag.rename(new_name))
+        await ctx.send(await tag.rename(new_name, actor=ctx.author))
 
     async def delete_tag(self, ctx: commands.Context, tag: Tag) -> None:
         prefix = tag.name_prefix
@@ -313,7 +313,7 @@ class Commands(MixinMeta):
         )
         if not confirmed:
             return
-        await ctx.send(await tag.delete())
+        await ctx.send(await tag.delete(actor=ctx.author))
 
     @commands.guild_only()
     @commands.group(aliases=["customcom", "cc", "alias"])
@@ -374,7 +374,7 @@ class Commands(MixinMeta):
                 **Example:**
                 `[p]tag alias donate donation`
         """
-        await ctx.send(await tag.add_alias(alias))
+        await ctx.send(await tag.add_alias(alias, actor=ctx.author))
 
     @commands.mod_or_permissions(manage_guild=True)
     @tag.command("unalias")
@@ -390,7 +390,7 @@ class Commands(MixinMeta):
         **Example:**
         `tag unalias donate donation`
         """
-        await ctx.send(await tag.remove_alias(alias))
+        await ctx.send(await tag.remove_alias(alias, actor=ctx.author))
 
     @commands.mod_or_permissions(manage_guild=True)
     @tag.command("rename")
@@ -429,7 +429,7 @@ class Commands(MixinMeta):
         **Example:**
         `[p]tag edit rickroll Never gonna give you up!`
         """
-        await ctx.send(await tag.edit_tagscript(tagscript))
+        await ctx.send(await tag.edit_tagscript(tagscript, actor=ctx.author))
 
     @commands.mod_or_permissions(manage_guild=True)
     @tag.command("append")
@@ -442,7 +442,7 @@ class Commands(MixinMeta):
         **Example:**
         `[p]tag append rickroll Never gonna let you down!`
         """
-        await ctx.send(await tag.append_tagscript(tagscript))
+        await ctx.send(await tag.append_tagscript(tagscript, actor=ctx.author))
 
     @commands.mod_or_permissions(manage_guild=True)
     @tag.command("remove", aliases=["delete", "-"])
@@ -732,12 +732,16 @@ class Commands(MixinMeta):
                 "That backup file is not valid JSON, so nothing was restored.",
             )
         data = self._validate_backup(data, allowed_keys=("tags", "max_tags_limit"))
+        before = await self.store.scope_tags(ctx.guild.id)
         await self.store.replace_scope(ctx.guild.id, data.get("tags", {}))
         if "max_tags_limit" in data:
             await self.config.guild(ctx.guild).max_tags_limit.set(data["max_tags_limit"])
         else:
             await self.config.guild(ctx.guild).max_tags_limit.clear()
         await self.load_scope(ctx.guild.id)
+        dispatch_tag_change(
+            self.bot, "restore", ctx.guild.id, ctx.author, before, data.get("tags", {})
+        )
         await ctx.tick()
         await ctx.send("Backup restored!")
 
@@ -774,14 +778,14 @@ class Commands(MixinMeta):
     async def tag_global_alias(
         self, ctx: commands.Context, tag: GlobalTagConverter, alias: TagName
     ):
-        await ctx.send(await tag.add_alias(alias))
+        await ctx.send(await tag.add_alias(alias, actor=ctx.author))
 
     @tag_global.command("unalias")
     @copy_doc(tag_unalias)
     async def tag_global_unalias(
         self, ctx: commands.Context, tag: GlobalTagConverter, alias: TagName(allow_named_tags=True)
     ):
-        await ctx.send(await tag.remove_alias(alias))
+        await ctx.send(await tag.remove_alias(alias, actor=ctx.author))
 
     @tag_global.command("rename")
     @copy_doc(tag_rename)
@@ -802,14 +806,14 @@ class Commands(MixinMeta):
         *,
         tagscript: TagScriptConverter,
     ):
-        await ctx.send(await tag.edit_tagscript(tagscript))
+        await ctx.send(await tag.edit_tagscript(tagscript, actor=ctx.author))
 
     @tag_global.command("append")
     @copy_doc(tag_append)
     async def tag_global_append(
         self, ctx: commands.Context, tag: GlobalTagConverter, *, tagscript: TagScriptConverter
     ):
-        await ctx.send(await tag.append_tagscript(tagscript))
+        await ctx.send(await tag.append_tagscript(tagscript, actor=ctx.author))
 
     @tag_global.command("remove", aliases=["delete", "-"])
     @copy_doc(tag_remove)
@@ -894,9 +898,11 @@ class Commands(MixinMeta):
                 "max_tags_limit",
             ),
         )
+        before = await self.store.scope_tags(GLOBAL)
         await self.store.replace_scope(GLOBAL, data.get("tags", {}))
         await self.config.set({key: value for key, value in data.items() if key != "tags"})
         await self.initialize_interpreter()
         await self.load_scope(GLOBAL)
+        dispatch_tag_change(self.bot, "restore", None, ctx.author, before, data.get("tags", {}))
         await ctx.tick()
         await ctx.send("Backup restored!")

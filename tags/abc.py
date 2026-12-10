@@ -149,6 +149,9 @@ class MixinMeta(ABC):
     def get_unique_tags(self, guild: Optional[discord.Guild] = None) -> List[Tag]: ...
 
     @abstractmethod
+    def tag_name_conflict(self, guild: Optional[discord.Guild], tag_name: str) -> Optional[str]: ...
+
+    @abstractmethod
     async def validate_tagscript(self, ctx: commands.Context, tagscript: str) -> bool: ...
 
     @abstractmethod

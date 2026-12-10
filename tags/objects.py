@@ -24,6 +24,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Dict, Final, List, Optional, Tuple
 
@@ -41,6 +42,42 @@ if TYPE_CHECKING:
 
 hn = humanize_number
 ALIAS_LIMIT: Final[int] = 10
+
+
+@dataclass(frozen=True)
+class TagChange:
+    """
+    One change to tags, sent as ``bot.dispatch("tag_change", change)``.
+
+    ``action`` is one of add, edit, append, rename, alias, unalias, remove,
+    restore or import. ``before`` and ``after`` map each affected name to its
+    stored data (``Tag.to_dict()``): a name only in ``before`` was removed, a
+    name only in ``after`` was added. ``guild_id`` is None for global tags, and
+    ``actor`` is None when the caller didn't say who made the change.
+    """
+
+    action: str
+    guild_id: Optional[int]
+    actor: Optional[discord.abc.User]
+    before: Dict[str, Dict[str, Any]]
+    after: Dict[str, Dict[str, Any]]
+
+
+def dispatch_tag_change(
+    bot: Red,
+    action: str,
+    guild_id: Optional[int],
+    actor: Optional[discord.abc.User],
+    before: Dict[str, Dict[str, Any]],
+    after: Dict[str, Dict[str, Any]],
+) -> None:
+    """Send `tag_change` with only the names that differ, and nothing if none do."""
+    changed_before = {name: data for name, data in before.items() if after.get(name) != data}
+    changed_after = {name: data for name, data in after.items() if before.get(name) != data}
+    if changed_before or changed_after:
+        bot.dispatch(
+            "tag_change", TagChange(action, guild_id, actor, changed_before, changed_after)
+        )
 
 
 class Tag:
@@ -151,10 +188,18 @@ class Tag:
         if self._real_tag:
             await self.cog.store.put(self.scope, self.name, self.to_dict())
 
-    async def initialize(self) -> str:
+    def _changed(
+        self, action: str, actor: Optional[discord.abc.User], before: Dict[str, Dict[str, Any]]
+    ) -> None:
+        if self._real_tag:
+            after = {self.name: self.to_dict()} if action != "remove" else {}
+            dispatch_tag_change(self.cog.bot, action, self.guild_id, actor, before, after)
+
+    async def initialize(self, *, actor: Optional[discord.abc.User] = None) -> str:
         await self.cog.ensure_loaded(self.guild_id)
         self.add_to_cache()
         await self.save()
+        self._changed("add", actor, {})
         return f"{self.name_prefix} `{self}` added."
 
     def add_to_cache(self) -> None:
@@ -211,14 +256,15 @@ class Tag:
             "created_at": self.created_at.timestamp(),
         }
 
-    async def delete(self) -> str:
+    async def delete(self, *, actor: Optional[discord.abc.User] = None) -> str:
         await self.cog.store.delete(self.scope, self.name)
         self.remove_from_cache()
         if self.guild_id and not self.cache_path:
             self.cog._tag_scopes.discard(self.guild_id)
+        self._changed("remove", actor, {self.name: self.to_dict()})
         return f"{self.name_prefix} `{self}` deleted."
 
-    async def add_alias(self, alias: str) -> str:
+    async def add_alias(self, alias: str, *, actor: Optional[discord.abc.User] = None) -> str:
         if len(self.aliases) >= ALIAS_LIMIT:
             raise TagAliasError(
                 f"This {self.name_prefix.lower()} already has the maximum of {ALIAS_LIMIT} aliases."
@@ -228,22 +274,27 @@ class Tag:
         elif aliased_tag := self.cache_path.get(alias):
             raise TagAliasError(f"`{alias}` is already an alias for `{aliased_tag}`.")
 
+        before = {self.name: self.to_dict()}
         self._aliases.append(alias)
         self.cache_path[alias] = self
         await self.save()
+        self._changed("alias", actor, before)
         return f"`{alias}` has been added as an alias to {self.name_prefix.lower()} `{self}`."
 
-    async def remove_alias(self, alias: str) -> str:
+    async def remove_alias(self, alias: str, *, actor: Optional[discord.abc.User] = None) -> str:
         if alias not in self.aliases:
             raise TagAliasError(f"`{alias}` is not a valid alias for `{self}`.")
 
+        before = {self.name: self.to_dict()}
         self._aliases.remove(alias)
         del self.cache_path[alias]
         await self.save()
+        self._changed("unalias", actor, before)
         return f"Alias `{alias}` removed from {self.name_prefix.lower()} `{self}`."
 
-    async def rename(self, new_name: str) -> str:
+    async def rename(self, new_name: str, *, actor: Optional[discord.abc.User] = None) -> str:
         old_name, old_cooldown_key = self.name, self.cooldown_key
+        before = {old_name: self.to_dict()}
         self.name = new_name
         # Re-key store and cache in-place to preserve tag attributes and alias pointers without recreating the object.
         if self._real_tag:
@@ -254,18 +305,27 @@ class Tag:
         cooldown = tse.CooldownBlock.COOLDOWNS.pop(old_cooldown_key, None)
         if cooldown is not None:
             tse.CooldownBlock.COOLDOWNS[self.cooldown_key] = cooldown
+        self._changed("rename", actor, before)
         return f"{self.name_prefix} `{old_name}` renamed to `{new_name}`."
 
-    async def edit_tagscript(self, tagscript: str) -> str:
+    async def edit_tagscript(
+        self, tagscript: str, *, actor: Optional[discord.abc.User] = None
+    ) -> str:
         old_tagscript = len(self.tagscript)
+        before = {self.name: self.to_dict()}
         self.tagscript = tagscript
         await self.save()
+        self._changed("edit", actor, before)
         return f"Edited `{self}`'s tagscript from **{hn(old_tagscript)}** to **{hn(len(self.tagscript))}** characters."
 
-    async def append_tagscript(self, tagscript: str) -> str:
+    async def append_tagscript(
+        self, tagscript: str, *, actor: Optional[discord.abc.User] = None
+    ) -> str:
         old_tagscript = len(self.tagscript)
+        before = {self.name: self.to_dict()}
         self.tagscript += f"\n{tagscript}"
         await self.save()
+        self._changed("append", actor, before)
         return f"Edited `{self}`'s tagscript from **{hn(old_tagscript)}** to **{hn(len(self.tagscript))}** characters."
 
     async def get_info(self, ctx: commands.Context) -> discord.Embed:

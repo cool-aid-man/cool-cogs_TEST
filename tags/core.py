@@ -401,6 +401,24 @@ class Tags(
         path = self.guild_tag_cache.get(guild.id, {}) if guild else self.global_tag_cache
         return sorted(set(path.values()), key=lambda t: t.name)
 
+    def tag_name_conflict(self, guild: Optional[discord.Guild], tag_name: str) -> Optional[str]:
+        """
+        Why `tag_name` can't be claimed by a new or renamed tag, or None if it can.
+
+        The `TagName` converter's checks, for callers that don't run converters.
+        Server tags may share a global tag's name, and global tags ignore server
+        tags, as with the commands. Await `ensure_loaded(guild)` first.
+        """
+        if self.bot.get_command(tag_name) is not None:
+            return f"`{tag_name}` is already a registered command."
+        if guild is not None:
+            tag: Optional[Tag] = self.get_tag(guild, tag_name, check_global=False)
+        else:
+            tag = self.get_tag(None, tag_name, global_priority=True)
+        if tag is not None:
+            return f"`{tag_name}` is already a registered tag or alias."
+        return None
+
     async def validate_tagscript(self, ctx: commands.Context, tagscript: str) -> bool:
         actions = await self.check_tagscript(tagscript)
         if await self.bot.is_owner(ctx.author):
