@@ -71,8 +71,7 @@ class ReactBlock(Block):
         actions = ctx.response.actions
         actions[declaration] = [arg.strip() for arg in emojis.split(",")[:5]]
         if declaration == "reactu":
-            # See DeleteBlock: record the position so the processor can react
-            # in source order. The last {reactu} wins, position included.
+            # Position recorded like DeleteBlock's; the last {reactu} wins, position included.
             actions["reactu_at"] = (
                 len(actions.get("commands", [])),
                 len(actions.get("sleeps", [])),

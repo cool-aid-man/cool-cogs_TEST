@@ -90,9 +90,7 @@ class OwnerCommands(MixinMeta):
         failed = []
         blocks_data = data["blocks"] if data else await self.config.blocks()
         for name, block_code in blocks_data.items():
-            # Isolate each block: without this one stale block raises here, the
-            # engine is never built, and *every* tag on the bot stops working
-            # with only a log line to explain it.
+            # Isolate block registration so one broken block doesn't crash engine setup for all tags.
             try:
                 blocks.append(self.compile_block(block_code))
             except Exception as exc:
@@ -424,9 +422,7 @@ class OwnerCommands(MixinMeta):
             if not guild_data.get("entries"):
                 continue
             migrated_guilds += 1
-            # Build the whole guild's tags first, then write once. Calling
-            # Tag.initialize() per alias rewrites the guild's entire tag dict
-            # every time, which is O(n^2) config writes on a busy bot.
+            # Batch-build guild tags in memory and write once to avoid O(n²) config writes.
             tags = []
             for alias in guild_data["entries"]:
                 tagscript = "{c:%s {args}}" % alias["command"]

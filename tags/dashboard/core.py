@@ -82,8 +82,7 @@ class DashboardMixin(MixinMeta):
                 renames.append((tag, tag_name))
             if tagscript != tag.tagscript:
                 edits.append((tag, tagscript))
-        # Only rows this page rendered may be deleted. Anything else absent from the
-        # form is either on another page or was created after the page was opened.
+        # Only delete rows rendered on this page to avoid removing items from other pages or new creations.
         rendered: List[str] = (tags_form.rendered_names.data or "").split()
         deletions: List[Tag] = [
             existing_tags[name]
@@ -91,9 +90,7 @@ class DashboardMixin(MixinMeta):
             if name in existing_tags and name not in handled
         ]
 
-        # After the loop, not before: a rename onto a live tag also duplicates that
-        # tag's own row, and the conflict is the reason the user needs. The old dict
-        # comprehension dropped one of a duplicate pair without a word.
+        # Check conflicts after the loop to report duplicate tag names instead of silently dropping them.
         for values, message in (
             ([name for _, name, _ in rows], "Two rows are named `{}`, so nothing was saved."),
             (
@@ -115,8 +112,6 @@ class DashboardMixin(MixinMeta):
         try:
             if (adding := len(creations) - len(deletions)) > 0:
                 await self.validate_tag_count(guild, adding=adding)
-            # The form's TagScriptConverter never runs (see the comment on the field),
-            # so the checks it stands for are made here instead.
             for tagscript in [script for _, script in creations] + [script for _, script in edits]:
                 actions = await self.check_tagscript(tagscript)
                 self.check_tagscript_permissions(actions, manage_guild=manage_guild)
@@ -188,9 +183,7 @@ class DashboardMixin(MixinMeta):
                 f"    <small class='text-muted'>Page 1 of 1 &middot; {tags}</small>",
                 "</div>",
             ]
-        # A number box, not a <select>: the theme converts selects into select2
-        # widgets, which glue a clear (x) onto the value and read as "x1".
-        # `&amp;` so the attribute is valid HTML - the parser hands JS a plain `&`.
+        # Use a number input (select2 corrupts <select> values) and `&amp;` for valid HTML attribute encoding.
         suffix = "&amp;" + urlencode({"q": query}) if query else ""
         jump = (
             "        <input type='number' min='1' max='{pages}' value='{page}'"
@@ -209,8 +202,6 @@ class DashboardMixin(MixinMeta):
                 if current.has_prev
                 else "    <span class='text-muted'>&laquo; Previous</span>"
             ),
-            # Spacing lives on these spans, not on the input: the theme restyles form
-            # controls, so classes on the control itself may not reach what you see.
             "    <small class='text-muted d-flex align-items-center'>",
             "        <span class='me-2 mr-2'>Page</span>",
             jump,
@@ -285,9 +276,7 @@ class DashboardMixin(MixinMeta):
                 disable_toolbar: bool = False,
                 **kwargs: Any,
             ) -> Markup:
-                # Compose the class list here: wtforms merges call kwargs *over*
-                # render_kw, so assigning "class" would drop whatever render_kw
-                # carries - which is where the theme's form-control classes live.
+                # Merge classes manually because WTForms call kwargs overwrite `render_kw` theme classes.
                 classes = [
                     (self.render_kw or {}).get("class", ""),
                     kwargs.pop("class", ""),
@@ -299,9 +288,7 @@ class DashboardMixin(MixinMeta):
                 return super().__call__(**kwargs)
 
         class TagForm(kwargs["Form"]):
-            # Rendered by the row's `hidden_tag()`, and carries the name the row was
-            # rendered with: a row has no other identity, so without this a changed
-            # `tag_name` is indistinguishable from a delete plus a create.
+            # Rendered by `hidden_tag()` to track original tag identity for renames.
             original_name: wtforms.HiddenField = wtforms.HiddenField()
             tag_name: wtforms.StringField = wtforms.StringField(
                 "Name",
@@ -318,16 +305,11 @@ class DashboardMixin(MixinMeta):
                 validators=[
                     wtforms.validators.InputRequired(),
                     wtforms.validators.Length(max=TAGSCRIPT_LIMIT),
-                    # Declarative only: Dashboard's validate_dpy_converters walks the
-                    # top-level form, so it never reaches a nested FormField's
-                    # validators. save_dashboard_tags runs the real checks.
                     kwargs["DpyObjectConverter"](TagScriptConverter),
                 ],
             )
 
         class TagsForm(kwargs["Form"]):
-            # The names this page rendered, so a save can tell "you removed this row"
-            # from "this tag is on another page, or was added while you were editing".
             rendered_names: wtforms.HiddenField = wtforms.HiddenField()
             tags = wtforms.FieldList(wtforms.FormField(TagForm))
             submit: wtforms.SubmitField = wtforms.SubmitField("Save Modifications")
@@ -349,9 +331,7 @@ class DashboardMixin(MixinMeta):
                     entry for entry in self.tags.entries if entry.csrf_token.data is not None
                 ]
 
-        # The cache maps aliases to the same Tag object as the real name; key by
-        # tag.name only, otherwise the deletion loop below would see alias keys
-        # missing from the form and delete perfectly healthy tags.
+        # Key by `tag.name` only (excluding aliases) so missing alias keys aren't mistaken for deleted tags.
         if guild is not None:
             # .get, not [] - guild_tag_cache is a defaultdict, and indexing it on
             # a read creates an empty entry for every guild whose page is opened.
@@ -387,13 +367,9 @@ class DashboardMixin(MixinMeta):
                     ],
                     "redirect_url": kwargs["request_url"],
                 }
-            # Fall through and render the page with the warning. `status: 1` is
-            # Dashboard's error-page signal and needs an error_code to render, so
-            # returning it with only a notification dumps raw JSON to the browser.
             notifications.append({"message": result.warning, "category": "warning"})
 
-        # After a rejected save, re-render what was submitted rather than what is
-        # stored, so the edits that were refused are still in the boxes to fix.
+        # Re-render submitted input after a failed save so users don't lose their edits.
         rendered_rows = tags_form.tags.entries if notifications else tags_form.tags.default
         tags_form.rendered_names.data = submitted_names or " ".join(
             tag.name for tag in current.items
@@ -462,9 +438,6 @@ class DashboardMixin(MixinMeta):
             "web_content": {
                 "source": WEB_CONTENT,
                 "tags_form": tags_form_str,
-                # The next free row index, not a count: a re-rendered submission keeps
-                # the indices it came in with, so deleting a row in the browser leaves
-                # a gap and a count would hand the JS an index already in use.
                 "tags_form_length": max(
                     (int(row.name.rsplit("-", 1)[-1]) + 1 for row in rendered_rows), default=0
                 ),

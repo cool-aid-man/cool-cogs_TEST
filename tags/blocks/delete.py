@@ -70,14 +70,10 @@ class DeleteBlock(Block):
         if ctx.verb.parameter is None:
             value = True
         else:
-            # `or False`, so an empty or unparseable parameter stores a real bool.
-            # helper_parse_if returns None for both, and the processor's
-            # `delete is False` gate then silently swallowed {reactu}.
+            # helper_parse_if returns None for empty/unparseable input; a real bool keeps the reactu gate working.
             value = helper_parse_if(ctx.verb.parameter) or False
         ctx.response.actions["delete"] = value
-        # Where the delete sits among the command/sleep steps, so the processor
-        # can run it in source order. Blocks are processed in order, so the
-        # counts recorded so far are exactly what this block comes after.
+        # Record the position among command/sleep steps so the processor deletes in source order.
         actions = ctx.response.actions
         actions["delete_at"] = (len(actions.get("commands", [])), len(actions.get("sleeps", [])))
         return ""

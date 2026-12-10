@@ -159,9 +159,6 @@ class Commands(MixinMeta):
             if response is True:
                 await ctx.send(e)
         else:
-            # Unescaped: escape_content backslashes "(" ")" ":" and "|", and
-            # nothing strips them again - they reach Discord verbatim and break
-            # every tag that splits {args} on "|" or ":".
             seed = {"args": tse.StringAdapter(args)}
             await self.process_tag(ctx, _tag, seed_variables=seed)
 
@@ -200,8 +197,7 @@ class Commands(MixinMeta):
 
     async def validate_tag_count(self, guild: discord.Guild, *, adding: int = 1) -> None:
         global_max_limit: int = await self.config.max_tags_limit()
-        # `adding` is the net number of tags the caller is about to create, so one
-        # check can cover a whole batch instead of running once per tag mid-write.
+        # `adding` checks tag limits once per batch upfront rather than per-tag mid-write.
         tag_count = len(self.get_unique_tags(guild)) + adding
         if guild:
             guild_max_limit: int = await self.config.guild(guild).max_tags_limit()
@@ -226,9 +222,7 @@ class Commands(MixinMeta):
             guild = ctx.guild
             tag = self.get_tag(guild, tag_name, check_global=False)
             kwargs["guild_id"] = guild.id
-        # Only enforce the cap when actually adding one - overwriting an
-        # existing tag doesn't change the count, and blocking it at the limit
-        # left no way to edit your way back under.
+        # Only enforce the tag limit when adding new tags, not when editing existing ones.
         if not tag:
             await self.validate_tag_count(guild)
 
@@ -275,8 +269,6 @@ class Commands(MixinMeta):
                 raise commands.UserFeedbackCheckFailure(
                     f"The backup entry for `{name}` is malformed, so nothing was restored."
                 )
-            # `created_at` reaches datetime.fromtimestamp and `aliases` gets
-            # iterated by add_to_cache, both after config was already replaced.
             created_at = tag.get("created_at")
             if created_at is not None and (
                 isinstance(created_at, bool) or not isinstance(created_at, (int, float))
@@ -588,9 +580,7 @@ class Commands(MixinMeta):
         try:
             block: str = BLOCKS[keyword.lower()]
         except KeyError:
-            # The full block list can exceed an embed's 4096-char description as
-            # blocks are added, so paginate it across button-menu pages instead
-            # of sending it in one embed.
+            # Paginate across menu pages to prevent exceeding Discord's embed description limit.
             header: str = "Could not find a block with that name `{}`".format(keyword.lower())
             items = sorted(BLOCKS.items())
             embeds = []
@@ -626,9 +616,7 @@ class Commands(MixinMeta):
         """
         start = time.monotonic()
         seed = self.get_seed_from_context(ctx)
-        # charlimit like every other entry point (Tag.run, validate_tagscript):
-        # this is the command used to test a script before storing it, so it must
-        # not be more permissive than the stored path.
+        # Enforce charlimit to ensure script testing matches stored tag limits (`Tag.run`, `validate_tagscript`).
         try:
             output = self.engine.process(
                 tagscript,
@@ -655,8 +643,6 @@ class Commands(MixinMeta):
         for page in pagify(tagscript, page_length=1024):
             e.add_field(name="Input", value=page, inline=False)
         if actions:
-            # Pagified like the others: a raw actions dict easily passes the
-            # 1024-char field limit and made the whole embed fail to send.
             for page in pagify(str(actions), page_length=1024):
                 e.add_field(name="Actions", value=page, inline=False)
         if output.variables:

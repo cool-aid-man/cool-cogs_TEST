@@ -36,34 +36,20 @@ from .views import PageSource, PaginatedView
 
 PIP: Final[str] = "pip3"
 
-# The lowest discord.py that ships Components V2 (LayoutView, Container,
-# TextDisplay, Section, Separator, MediaGallery). The component block needs it,
-# and TagScriptEngine only declares discord.py under an optional extra, so pip
-# never enforces it here - Red pins its own discord.py.
+# Minimum discord.py version providing Components V2 support (LayoutView, Container, etc.).
 COMPONENTS_V2_DPY_VERSION: Final[Tuple[int, int, int]] = (2, 6, 0)
 
-# How many {command}/{c} blocks a single tag may use. Anyone who can invoke a
-# tag triggers every one of its commands, so this is a blast-radius guard as
-# much as a rate-limit one - keep the ceiling conservative.
+# Conservative cap on {command}/{c} blocks per tag to limit blast radius and rate limits.
 DEFAULT_COMMAND_LIMIT: Final[int] = 3
 MAX_COMMAND_LIMIT: Final[int] = 10
 
-# Total seconds a single tag may spend in {sleep} blocks. Every sleep holds the
-# invocation open and anyone can invoke a tag, so the whole tag shares one
-# budget rather than each block getting its own.
+# Total sleep budget per tag (shared across all {sleep} blocks to limit open-invocation delays).
 MAX_TAG_SLEEP_SECONDS: Final[float] = 10.0
 
-# Total characters the interpreter may produce while processing one tag. A real
-# tag's whole output is a 2000-char message, a 6000-char embed or a 4000-char
-# component layout, so this is ~10-25x headroom - but it stops the pathological
-# `{=(a):<5000 chars>}{a}{a}{a}...` case, which otherwise builds megabytes and
-# blocks the event loop for seconds.
+# Max characters produced per tag; provides generous headroom while blocking event-loop-freezing expansion loops.
 MAX_TAGSCRIPT_WORKLOAD: Final[int] = 100_000
 
-# A tag name is typed after a prefix to invoke it, so anything near this is
-# already unusable. Enforced here so the prefix path and the dashboard's own
-# validator agree - without it, a longer name could only be made by command and
-# then blocked every dashboard save on its page.
+# Max tag name length; keeps prefix command and dashboard validators in sync.
 MAX_TAG_NAME_LENGTH: Final[int] = 300
 
 RequesterType: TypeAlias = Literal["discord_deleted_user", "owner", "user", "user_strict"]

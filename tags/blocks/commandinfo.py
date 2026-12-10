@@ -115,6 +115,4 @@ class CommandInfoBlock(Block):
         if command is None:
             return f"`Command Not Found: {name}`"
         adapter = RedCommandAdapter(command, signature=command.signature)
-        # RedCommandAdapter reads the attribute from ctx.verb.parameter (or
-        # returns the qualified name when no parameter is given).
         return adapter.get_value(ctx.verb)

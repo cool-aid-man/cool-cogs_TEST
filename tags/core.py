@@ -143,9 +143,7 @@ class Tags(
             return
         guilds_data = await self.config.all_guilds()
         for guild_id, data in guilds_data.items():
-            # Iterate stored data, not joined guilds, so leaving a server does
-            # not strand its data. Compare ids exactly: a substring test matched
-            # any author id merely *containing* the requester's.
+            # Iterate stored data to preserve left servers, matching IDs exactly to prevent substring collisions.
             doomed = [
                 name
                 for name, tag in (data.get("tags") or {}).items()
@@ -258,8 +256,7 @@ class Tags(
         if global_priority and check_global:
             return self.global_tag_cache.get(tag_name)
         if guild is not None:
-            # .get, not [] - guild_tag_cache is a defaultdict, and indexing it
-            # on a read creates an empty entry for every guild ever queried.
+            # Use .get() not [] to avoid populating defaultdict with empty keys on read.
             tag = self.guild_tag_cache.get(guild.id, {}).get(tag_name)
         if tag is None and check_global:
             tag = self.global_tag_cache.get(tag_name)

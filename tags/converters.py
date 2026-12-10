@@ -54,9 +54,7 @@ class TagName(TagSearcher, commands.Converter[str]):
         super().__init__(**kwargs)
 
     async def convert(self, ctx: commands.Context, argument: str) -> str:
-        # Normalise first: the checks below must run against the name that will
-        # actually be stored, or `tag add "pi ng"` slips past a check that
-        # `tag add ping` correctly fails.
+        # Normalise first so validation checks run against the final stored tag name.
         argument = "".join(argument.split())
 
         if len(argument) > MAX_TAG_NAME_LENGTH:

@@ -55,22 +55,15 @@ log = logging.getLogger("red.coolaid.tags.processor")
 
 
 class Processor(MixinMeta):
-    # Matches {author(roleids)} / {author.roleids} and the user/target/member
-    # aliases, so the roleids-only .txt overflow can be scoped precisely.
+    # Matches {author(roleids)} / {author.roleids} and the user/target/member aliases
     ROLEIDS_RE = re.compile(
         r"\{(?:author|user|target|member)\s*[.(]\s*roleids", re.IGNORECASE
     )
 
-    # A bare Discord user id (snowflake) appearing in a tag's arguments. Used so
-    # {target} can resolve a plain user id - not only an @mention - as long as
-    # the id belongs to a member of the current guild (cache lookup, no API call).
+    # A bare Discord user id (snowflake) appearing in a tag's arguments.
     TARGET_ID_RE = re.compile(r"\b(\d{17,20})\b")
 
-    # Matches {author(banner)} / {author.banner} and the user/target/member
-    # aliases. A user's banner is NOT delivered over the gateway, so it is only
-    # available through an explicit REST fetch. To avoid an API call on every
-    # tag, the banner is resolved lazily - only when the tagscript actually uses
-    # it - and the result is cached (see ``_resolve_banner``).
+    # Matches {author(banner)} / {author.banner} and the user/target/member aliases
     BANNER_RE = re.compile(
         r"\{(?:author|user|target|member)\s*[.(]\s*banner", re.IGNORECASE
     )
@@ -90,8 +83,7 @@ class Processor(MixinMeta):
         self.member_converter: commands.MemberConverter = commands.MemberConverter()
         self.emoji_converter: commands.EmojiConverter = commands.EmojiConverter()
 
-        # user id -> (monotonic fetch time, banner url or ""). Shared across all
-        # tags so a banner is fetched at most once per TTL window per user.
+        # `user_id -> (timestamp, banner_url)` cache to limit REST fetches to once per TTL per user.
         self._banner_cache: Dict[int, tuple] = {}
         # Tags whose `uses` counter has unpersisted increments.
         self._dirty_tags: Set[Tag] = set()
@@ -134,10 +126,6 @@ class Processor(MixinMeta):
             tse.StopBlock(),
             tse.AssignmentBlock(),
             tse.FiftyFiftyBlock(),
-            # The getters sit here, ahead of the rest: the interpreter takes the
-            # first block that returns a value, so a variable shadows a block of
-            # the same name. `{=(del):...}{del}` must read the variable, not fire
-            # DeleteBlock and silently delete the invoking message.
             tse.ShortCutRedirectBlock("args"),
             tse.LooseVariableGetterBlock(),
             tse.StrictVariableGetterBlock(),
@@ -233,9 +221,7 @@ class Processor(MixinMeta):
         member = cls._resolve_target_member(ctx, args)
         target = tse.MemberAdapter(member) if member is not None else author
         channel = tse.ChannelAdapter(ctx.channel)
-        # {bot} exposes the bot user (and owner-only stats). owner_ids is
-        # populated at startup, so this sync check is reliable by the time tags
-        # run, and the owner-only attributes are gated on it inside the adapter.
+        # {bot} exposes the bot user (and owner-only stats).
         bot = tse.RedBotAdapter(
             ctx.bot, owner=ctx.author.id in (ctx.bot.owner_ids or set())
         )
@@ -255,9 +241,7 @@ class Processor(MixinMeta):
     async def _inject_banners(
         self, ctx: commands.Context, seed: Dict[str, tse.Adapter]
     ) -> None:
-        # {author}/{user} share one adapter instance, as do {target}/{member},
-        # so updating "author" and "target" covers all four aliases. The banner
-        # is empty by default; we only override it when a fetch succeeds.
+        # {author}/{user} and {target}/{member} share adapters, so updating "author" and "target" covers all aliases.
         adapters = []
         for key in ("author", "target"):
             adapter = seed.get(key)
@@ -266,9 +250,7 @@ class Processor(MixinMeta):
                 adapters.append((adapter, member.id))
         if not adapters:
             return
-        # One budget per invocation, not per user: keying on the *fetched* user
-        # would let one invoker make unlimited distinct uncached API calls,
-        # since every new id is a fresh bucket. Only taken on a cache miss.
+        # Budget is per invocation (on cache misses) so querying multiple unique users doesn't bypass API rate limits.
         needs_fetch = any(not self._banner_is_fresh(user_id) for _, user_id in adapters)
         may_fetch = self._take_banner_budget(ctx) if needs_fetch else False
         for adapter, user_id in adapters:
@@ -288,9 +270,7 @@ class Processor(MixinMeta):
     async def _resolve_banner(
         self, ctx: commands.Context, user_id: int, *, may_fetch: bool = True
     ) -> Optional[str]:
-        # Returns the banner url ("" if the user has none), or None if it could
-        # not be resolved. `may_fetch` says whether the caller already paid this
-        # invocation's budget; without it, a stale url is served instead.
+        # Returns banner URL ("" if none, None if unresolvable). Serves stale cache if `may_fetch` is False.
         now = time.monotonic()
         cached = self._banner_cache.get(user_id)
         if cached is not None and now - cached[0] < self.BANNER_CACHE_TTL:
@@ -340,8 +320,6 @@ class Processor(MixinMeta):
                 "This tag produced too much output while running and was stopped."
             )
             return
-        # Persisting `uses` on every invocation is a config write per use on a
-        # busy guild; batch it every USES_PERSIST_INTERVAL uses instead.
         if tag.uses % self.USES_PERSIST_INTERVAL == 0:
             await tag.update_config()
             self._dirty_tags.discard(tag)
@@ -352,11 +330,7 @@ class Processor(MixinMeta):
         to_gather = []
         command_messages = []
         content = output.body if output.body else None
-        # Output longer than Discord's limit is normally truncated. The sole
-        # exception is {author(roleids)} (and its user/target/member aliases):
-        # role-heavy members can blow past 2000 chars, so the full list is sent
-        # as a .txt attachment instead of being cut off. Everything else keeps
-        # the original truncation behaviour.
+        # `{author(roleids)}` output >2000 chars is attached as a .txt file; other outputs are truncated.
         send_as_file = False
         if content and len(content) > 2000:
             if self.ROLEIDS_RE.search(tag.tagscript):
@@ -381,20 +355,12 @@ class Processor(MixinMeta):
                     if split and split[0] == "invoketag":
                         await ctx.send("Tag looping isn't allowed.")
                         return
-                    # A whitespace-only payload (`{c: }`) is queued anyway rather
-                    # than skipped: {sleep} records its position as an index into
-                    # this list, so dropping an entry here shifted every later
-                    # sleep. process_command's `not ctx.valid` guard makes the
-                    # prefix-only message a no-op.
+                    # Queue empty `{c: }` commands to keep `{sleep}` list indices intact; invalid commands no-op.
                     new = copy(ctx.message)
                     new.content = ctx.prefix + command
                     command_messages.append(new)
 
-        # {delete} and {reactu} act on the invoking message at the position they
-        # were written in, so they ride along with the command/sleep steps
-        # instead of waiting for every command (and the response) to finish.
-        # Built only after the tag-looping check above, so an aborted tag
-        # neither deletes the message nor leaks an unawaited coroutine.
+        # Built after the tag-looping check so an aborted tag neither deletes nor leaks a coroutine.
         markers: List[Tuple[Tuple[int, int], Callable[[], Awaitable[Any]]]] = []
         if delete := actions.get("delete", False):
             markers.append((actions.get("delete_at", (0, 0)), partial(self.delete_quietly, ctx)))
@@ -406,10 +372,7 @@ class Processor(MixinMeta):
                 )
             )
 
-        # The tag has two side-effect phases: running its command blocks (always
-        # sequential, in source order) and posting its own response
-        # (text/embed/component). By default commands run first so the response
-        # lands last; `[p]tagsettings responsefirst` flips this globally.
+        # Commands run before tag response by default; `[p]tagsettings responsefirst` flips this order.
         silent = actions.get("silent", False)
         reply = actions.get("reply", False)
         overrides = actions.get("overrides", {})
@@ -426,9 +389,7 @@ class Processor(MixinMeta):
         async def post_response() -> None:
             msg = await self.send_tag_response(ctx, actions, content, as_file=send_as_file)
             if msg and (react := actions.get("react")):
-                # Start reacting right away: with responsefirst the commands run
-                # next, and none of them touch the tag's own response. The
-                # gather below still awaits it (and holds the task reference).
+                # A task so reactions start now; the gather below still awaits it and holds the reference.
                 to_gather.append(asyncio.create_task(self.react_to_list(ctx, msg, react)))
 
         if self.send_response_first:
@@ -484,9 +445,7 @@ class Processor(MixinMeta):
             return
 
         if components_v2:
-            # A Components V2 message cannot carry content or embeds, so the
-            # layout takes over: plain output is folded in as the first text
-            # block and the embed (if any) is dropped.
+            # Components V2 layout replaces content/embeds; plain text becomes the first block, embed is dropped.
             leading = content
             if as_file and content:
                 # {author(roleids)} overflow: keep it as a .txt attachment
@@ -538,13 +497,7 @@ class Processor(MixinMeta):
         sleeps: Optional[List[Dict[str, Any]]] = None,
         markers: Optional[List[Tuple[Tuple[int, int], Callable[[], Awaitable[Any]]]]] = None,
     ) -> None:
-        # Run the commands one after another, in the order they appeared in the
-        # tagscript, letting each finish before the next starts. Any {sleep}
-        # blocks are woven in at the position they were written.
-        #
-        # Factories, not coroutines: creating them all up front means anything
-        # after a failure is never awaited, which leaks the object and logs
-        # "coroutine was never awaited".
+        # Runs commands sequentially with {sleep} blocks; uses coroutine factories to avoid un-awaited coroutine leaks on failure.
         sleeps = sleeps or []
         timeline: List[Tuple[str, Callable[[], Awaitable[Any]]]] = []
         for index, message in enumerate(messages):
@@ -552,17 +505,12 @@ class Processor(MixinMeta):
             timeline.append(
                 ("command", partial(self.process_command, message, silent, reply, overrides))
             )
-        # Anything recorded after the final command block - including every
-        # sleep in a tag that has no command blocks at all.
+        # Trailing sleeps (or all sleeps in tags without command blocks).
         timeline.extend(
             ("sleep", step) for step in self._sleeps_at(sleeps, len(messages), trailing=True)
         )
 
-        # Markers ({delete}, {reactu}) carry the (commands, sleeps) counts seen
-        # when their block was processed. The timeline is in source order, so a
-        # marker belongs right before the first step at which those counts are
-        # reached; any still pending at the end come after the last step.
-        # Stable sort: on a tie, the processor's order (delete first) holds.
+        # A marker runs before the first step reaching its recorded counts; stable sort keeps delete first on ties.
         pending = sorted(markers or [], key=lambda marker: marker[0])
         steps: List[Callable[[], Awaitable[Any]]] = []
         done = {"command": 0, "sleep": 0}
@@ -611,8 +559,7 @@ class Processor(MixinMeta):
         cls, command: commands.Command, overrides: Dict[str, Any]
     ) -> commands.Command:
         overriden_command = copy(command)
-        # overriden_command = command.copy() # does not work as it makes ctx a regular argument
-        # overriden_command.cog = command.cog
+        # `command.copy()` is avoided because it converts `ctx` into a regular argument.
         requires: commands.Requires = copy(command.requires)
         priv_level = requires.privilege_level
         if priv_level not in (
