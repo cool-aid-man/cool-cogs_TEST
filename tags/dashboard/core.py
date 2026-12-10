@@ -101,6 +101,16 @@ class DashboardMixin(MixinMeta):
             if duplicate := first_duplicate(values):
                 return SaveResult(warning=message.format(duplicate))
 
+        # A name this save frees (renamed away, or a deleted tag's name or alias) is open to a new row.
+        freed: Set[str] = {tag.name for tag, _ in renames} | {
+            name for tag in deletions for name in (tag.name, *tag.aliases)
+        }
+        for tag_name, _ in creations:
+            if tag_name in freed and self.bot.get_command(tag_name) is None:
+                continue
+            if conflict := self.tag_name_conflict(guild, tag_name):
+                return SaveResult(warning=f"{conflict} Nothing was saved.")
+
         # The global page is owner-only; the guild page also admits mods, who don't
         # necessarily have Manage Server.
         member = guild.get_member(user.id) if guild is not None else None
