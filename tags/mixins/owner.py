@@ -424,7 +424,7 @@ class OwnerCommands(MixinMeta):
                 continue
             migrated_guilds += 1
             await self.ensure_loaded(guild_id)
-            # Batch-build guild tags in memory and write once to avoid O(n²) config writes.
+            # One store transaction per guild, not one per alias.
             tags = []
             for alias in guild_data["entries"]:
                 tagscript = "{c:%s {args}}" % alias["command"]

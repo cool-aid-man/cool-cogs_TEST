@@ -246,11 +246,11 @@ class Commands(MixinMeta):
     @staticmethod
     def _validate_backup(data: Any, *, allowed_keys: Tuple[str, ...]) -> Dict[str, Any]:
         """
-        Sanity-check a restore payload before it replaces live config.
+        Sanity-check a restore payload before it replaces the server's stored tags.
 
         Only the attachment *filename* gates a restore, and anyone can fake it.
-        Unchecked, a malformed entry reaches `Tag.from_dict` and raises KeyError
-        inside `initialize()`, leaving the tag cache half-rebuilt.
+        Unchecked, a malformed entry would be stored, then skipped with a warning
+        on every load.
         """
         if not isinstance(data, dict):
             raise commands.UserFeedbackCheckFailure(

@@ -38,7 +38,7 @@ class DashboardMixin(MixinMeta):
         Resolve and check the whole submission, then apply it.
 
         Two passes on purpose: a check that runs mid-write isn't a check. The old
-        single loop wrote tags to config one at a time and returned on the first
+        single loop wrote tags one at a time and returned on the first
         failure, leaving the save half-applied and skipping the deletions entirely.
         """
         rows: List[Tuple[Optional[str], str, str]] = [

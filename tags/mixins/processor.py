@@ -74,7 +74,7 @@ class Processor(MixinMeta):
     BANNER_CACHE_MAX: int = 1024
 
     # The `uses` counter is persisted every Nth use instead of on every
-    # invocation; the remainder is flushed on cog unload.
+    # invocation; the remainder is flushed on unload or when an idle server is dropped.
     USES_PERSIST_INTERVAL: int = 10
 
     def __init__(self) -> None:
