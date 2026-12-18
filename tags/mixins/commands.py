@@ -642,7 +642,7 @@ class Commands(MixinMeta):
         actions = output.actions
 
         content = output.body[:2000] if output.body else None
-        await self.send_tag_response(ctx, actions, content)
+        await self.send_tag_response(ctx, actions, content, tagscript=tagscript)
 
         e = discord.Embed(
             color=await ctx.embed_color(),

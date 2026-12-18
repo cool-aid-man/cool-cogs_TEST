@@ -57,7 +57,7 @@ Redirect Block
 .. note::
     ``{redirect}`` moves only the tag's own message, never the output of its
     ``{c:}`` commands. A command runs in the channel the tag was used in unless
-    it names another one: ``{c(#logs):...}``. See the note under :ref:`Command Block`.
+    it names another one: ``{c(#mod-log):...}``. See the note under :ref:`Command Block`.
 
     - ``{redirect(reply)}`` sends only the tag's message as a reply; ``{reply}``
       also makes each command answer as a reply.
@@ -65,6 +65,14 @@ Redirect Block
     - The channel can be a text, announcement, voice or stage channel, or a
       thread. If the bot can't post there, the message goes to the channel the
       tag was used in.
+
+.. warning::
+    A channel written in the tag itself is trusted: ``{redirect(#mod-reports)}``
+    posts there even when the member using the tag can't see #mod-reports. That's
+    how a report tag works, so name only channels you mean any member to reach.
+    A channel the member picks, like ``{redirect({args(1)})}``, is used only if
+    they can post there themselves; otherwise the message stays where the tag
+    was used.
 
 ^^^^^^^^^^^^
 Delete Block
@@ -93,15 +101,15 @@ Command Block
 
 .. note::
     Without a channel, a command runs in the channel the tag was used in, even
-    when the tag has a ``{redirect}``. With one, ``{c(#logs):botutils elog}``
-    runs there as if the member had typed it in #logs:
+    when the tag has a ``{redirect}``. With one, ``{c(#bot-commands):ping}``
+    runs there as if the member had typed it in #bot-commands:
 
     - The channel is a mention, an ID, ``#name`` or a name, in the same server:
       a text, announcement, voice or stage channel, or a thread. It can come
       from other blocks, like ``{c({args(1)}):...}``.
     - The command checks the member's permissions in that channel, so a member
-      who can't use a mod command in #logs can't use it there through a tag
-      either, unless the tag has an ``{override}``.
+      who can't use ``{c(#mod-log):warnings {target(id)}}`` in #mod-log can't use
+      it there through a tag either, unless the tag has an ``{override}``.
     - What the command posts goes to that channel, without replying to anyone:
       a reply can't point at a message in another channel.
     - Anything the command does to "its message", like Red's ✅, still lands on
@@ -111,6 +119,23 @@ Command Block
     - If the channel can't be found, can't hold messages, the bot can't post
       there or ignores commands there, that command is skipped and the tag says
       so where it was used. The tag's other commands still run.
+    - Saving a tag that runs a command in another channel needs **Manage Server**.
+
+.. warning::
+    A channel written in the tag itself is trusted, and the command runs there
+    even for a member who can't see it. ``{c(#mod-log):ping}`` lets any member
+    who can use the tag post "Pong." in #mod-log, because a command like
+    ``ping`` checks nothing.
+
+    A channel the member picks, like ``{c({args(1)}):ping}``, must be one they
+    can post in, or the command is skipped with "you can't post in #channel".
+    ``{override}`` or ``{override(permissions)}`` lifts that too, like it lifts
+    the command's own checks for every command in the tag: with it, members
+    can send the tag's commands to channels they can't see.
+
+    A channel counts as written in the tag when its mention, ID or ``#name``
+    appears anywhere in the script, or when its bare name is the block's own
+    channel, like ``{c(mod-log):...}``.
 
 ^^^^^^^^^^^
 Sleep Block

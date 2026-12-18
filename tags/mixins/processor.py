@@ -364,9 +364,12 @@ class Processor(MixinMeta):
                     new = copy(ctx.message)
                     new.content = ctx.prefix + command
                     command_messages.append(new)
+                trusted = bool((actions.get("overrides") or {}).get("permissions"))
                 for index, raw in (actions.get("command_targets") or {}).items():
                     if index < len(command_messages):
-                        moves[index] = self._command_channel(ctx, actions["commands"][index], raw)
+                        moves[index] = self._command_channel(
+                            ctx, actions["commands"][index], raw, tag.tagscript, trusted=trusted
+                        )
 
         # Built after the tag-looping check so an aborted tag neither deletes nor leaks a coroutine.
         markers: List[Tuple[Tuple[int, int], Callable[[], Awaitable[Any]]]] = []
@@ -395,7 +398,9 @@ class Processor(MixinMeta):
                 )
 
         async def post_response() -> None:
-            msg = await self.send_tag_response(ctx, actions, content, as_file=send_as_file)
+            msg = await self.send_tag_response(
+                ctx, actions, content, as_file=send_as_file, tagscript=tag.tagscript
+            )
             if msg and (react := actions.get("react")):
                 # A task so reactions start now; the gather below still awaits it and holds the reference.
                 to_gather.append(asyncio.create_task(self.react_to_list(ctx, msg, react)))
@@ -424,6 +429,7 @@ class Processor(MixinMeta):
         content: Optional[str] = None,
         *,
         as_file: bool = False,
+        tagscript: str = "",
         **kwargs: Any,
     ) -> Optional[discord.Message]:
         destination = ctx.channel
@@ -442,7 +448,15 @@ class Processor(MixinMeta):
                 replying = True
             else:
                 chan = self.find_channel(ctx.guild, target)
-                if chan is not None and self.can_post(chan):
+                # A channel the member picked (through {args} and the like) must be one they can post in.
+                if (
+                    chan is not None
+                    and self.can_post(chan)
+                    and (
+                        self.named_in_script(tagscript, target, chan)
+                        or self.can_post(chan, ctx.author)
+                    )
+                ):
                     destination = chan
 
         if not (content or embed is not None or components_v2):
@@ -612,21 +626,47 @@ class Processor(MixinMeta):
         return None
 
     @staticmethod
-    def can_post(channel: Union[discord.abc.GuildChannel, discord.Thread]) -> bool:
-        if not isinstance(channel, discord.abc.Messageable):
+    def can_post(
+        channel: Union[discord.abc.GuildChannel, discord.Thread],
+        member: Optional[Union[discord.Member, discord.User]] = None,
+    ) -> bool:
+        """Whether ``member`` (the bot by default) can post in ``channel``."""
+        member = channel.guild.me if member is None else member
+        if not isinstance(channel, discord.abc.Messageable) or not isinstance(member, discord.Member):
             return False
-        perms = channel.permissions_for(channel.guild.me)
+        perms = channel.permissions_for(member)
         if isinstance(channel, discord.Thread):
             unlocked = not channel.locked or perms.manage_threads
             return perms.view_channel and perms.send_messages_in_threads and unlocked
         return perms.view_channel and perms.send_messages
 
     @staticmethod
+    def named_in_script(
+        tagscript: str, raw: str, channel: Union[discord.abc.GuildChannel, discord.Thread]
+    ) -> bool:
+        """Whether the tag's own script names ``channel``, so its author chose it."""
+        script = tagscript.casefold()
+        if str(channel.id) in script:
+            return True
+        name = re.escape(channel.name.casefold())
+        if re.search(rf"#{name}(?![\w-])", script):
+            return True
+        # A bare name counts only as the block's own parameter, as in {c(mod-reports):...}.
+        bare = re.escape(raw.strip().casefold())
+        return bool(bare) and re.search(rf"\(\s*{bare}\s*\)|\.\s*{bare}\s*:", script) is not None
+
+    @staticmethod
     def _skip_note(command: str, reason: str) -> str:
         return f"Skipped {inline(command.strip() or 'an empty command')}: {reason}"
 
     def _command_channel(
-        self, ctx: commands.Context, command: str, raw: str
+        self,
+        ctx: commands.Context,
+        command: str,
+        raw: str,
+        tagscript: str = "",
+        *,
+        trusted: bool = False,
     ) -> Union[discord.abc.Messageable, str, None]:
         """Where a ``{c(#channel):...}`` command runs, or the note saying why it can't."""
         if ctx.guild is None:
@@ -640,6 +680,13 @@ class Processor(MixinMeta):
             return self._skip_note(command, f"{channel.mention} can't hold messages.")
         if not self.can_post(channel):
             return self._skip_note(command, f"I can't post in {channel.mention}.")
+        # {override(permissions)} vouches for the member, as it does for the command's own checks.
+        if not (
+            trusted
+            or self.named_in_script(tagscript, raw, channel)
+            or self.can_post(channel, ctx.author)
+        ):
+            return self._skip_note(command, f"you can't post in {channel.mention}.")
         return channel
 
     @classmethod
