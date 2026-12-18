@@ -36,7 +36,7 @@ from typing import Any, Awaitable, Callable, Coroutine, Dict, List, Optional, Se
 import discord
 import TagScriptEngine as tse
 from redbot.core import commands
-from redbot.core.utils.chat_formatting import text_to_file
+from redbot.core.utils.chat_formatting import inline, text_to_file
 from redbot.core.utils.menus import start_adding_reactions
 
 from ..abc import MixinMeta
@@ -48,7 +48,7 @@ from ..blocks import (
     SilentBlock,
 )
 from ..errors import BlacklistCheckFailure, RequireCheckFailure, WhitelistCheckFailure
-from ..objects import ReplyContext, SilentContext, Tag
+from ..objects import MovedContext, ReplyContext, SilentContext, SilentMovedContext, Tag
 from ..utils import MAX_TAG_SLEEP_SECONDS
 
 log = logging.getLogger("red.coolaid.tags.processor")
@@ -68,6 +68,9 @@ class Processor(MixinMeta):
         r"\{(?:author|user|target|member)\s*[.(]\s*banner", re.IGNORECASE
     )
 
+    # A channel written as a mention or a bare ID.
+    CHANNEL_REF_RE = re.compile(r"<#(\d{15,20})>|(\d{15,20})")
+
     # How long a fetched banner url is reused before another fetch is allowed.
     BANNER_CACHE_TTL: int = 1800  # 30 minutes
     # Hard cap on cached banner entries so the cache can't grow unbounded.
@@ -79,7 +82,6 @@ class Processor(MixinMeta):
 
     def __init__(self) -> None:
         self.role_converter: commands.RoleConverter = commands.RoleConverter()
-        self.channel_converter: commands.TextChannelConverter = commands.TextChannelConverter()
         self.member_converter: commands.MemberConverter = commands.MemberConverter()
         self.emoji_converter: commands.EmojiConverter = commands.EmojiConverter()
 
@@ -330,6 +332,8 @@ class Processor(MixinMeta):
         self.bot.dispatch("commandstats_action_v2", f"{dispatch_prefix}:{tag}", ctx.guild)
         to_gather = []
         command_messages = []
+        # Command index -> the channel a {c(#channel):...} runs in, or the note saying why it was skipped.
+        moves: Dict[int, Union[discord.abc.Messageable, str]] = {}
         content = output.body if output.body else None
         # `{author(roleids)}` output >2000 chars is attached as a .txt file; other outputs are truncated.
         send_as_file = False
@@ -360,6 +364,9 @@ class Processor(MixinMeta):
                     new = copy(ctx.message)
                     new.content = ctx.prefix + command
                     command_messages.append(new)
+                for index, raw in (actions.get("command_targets") or {}).items():
+                    if index < len(command_messages):
+                        moves[index] = self._command_channel(ctx, actions["commands"][index], raw)
 
         # Built after the tag-looping check so an aborted tag neither deletes nor leaks a coroutine.
         markers: List[Tuple[Tuple[int, int], Callable[[], Awaitable[Any]]]] = []
@@ -384,7 +391,7 @@ class Processor(MixinMeta):
             # still pauses before its response is posted.
             if command_messages or sleeps or markers:
                 await self.process_commands(
-                    command_messages, silent, reply, overrides, sleeps, markers
+                    command_messages, silent, reply, overrides, sleeps, markers, moves
                 )
 
         async def post_response() -> None:
@@ -434,13 +441,9 @@ class Processor(MixinMeta):
             elif target == "reply":
                 replying = True
             else:
-                try:
-                    chan = await self.channel_converter.convert(ctx, target)
-                except commands.BadArgument:
-                    pass
-                else:
-                    if chan.permissions_for(ctx.me).send_messages:
-                        destination = chan
+                chan = self.find_channel(ctx.guild, target)
+                if chan is not None and self.can_post(chan):
+                    destination = chan
 
         if not (content or embed is not None or components_v2):
             return
@@ -497,14 +500,21 @@ class Processor(MixinMeta):
         overrides: Dict[Any, Any],
         sleeps: Optional[List[Dict[str, Any]]] = None,
         markers: Optional[List[Tuple[Tuple[int, int], Callable[[], Awaitable[Any]]]]] = None,
+        moves: Optional[Dict[int, Union[discord.abc.Messageable, str]]] = None,
     ) -> None:
+        moves = moves or {}
         # Runs commands sequentially with {sleep} blocks; uses coroutine factories to avoid un-awaited coroutine leaks on failure.
         sleeps = sleeps or []
         timeline: List[Tuple[str, Callable[[], Awaitable[Any]]]] = []
         for index, message in enumerate(messages):
             timeline.extend(("sleep", step) for step in self._sleeps_at(sleeps, index))
             timeline.append(
-                ("command", partial(self.process_command, message, silent, reply, overrides))
+                (
+                    "command",
+                    partial(
+                        self.process_command, message, silent, reply, overrides, moves.get(index)
+                    ),
+                )
             )
         # Trailing sleeps (or all sleeps in tags without command blocks).
         timeline.extend(
@@ -544,16 +554,93 @@ class Processor(MixinMeta):
         silent: bool,
         reply: bool,
         overrides: Dict[Any, Any],
+        move: Union[discord.abc.Messageable, str, None] = None,
     ) -> None:
-        command_cls = SilentContext if silent else (ReplyContext if reply else commands.Context)
-        ctx: Union[SilentContext, ReplyContext, commands.Context] = await self.bot.get_context(
-            command_message, cls=command_cls
+        if isinstance(move, str):
+            await self.send_quietly(
+                command_message.channel, move, allowed_mentions=discord.AllowedMentions.none()
+            )
+            return
+        if move is not None:
+            command_cls = SilentMovedContext if silent else MovedContext
+        else:
+            command_cls = SilentContext if silent else (ReplyContext if reply else commands.Context)
+        ctx: Union[SilentContext, ReplyContext, MovedContext, SilentMovedContext, commands.Context] = (
+            await self.bot.get_context(command_message, cls=command_cls)
         )
         if not ctx.valid:
             return
+        if move is not None:
+            # Only the channel moves: checks and output use it, while ticks and deletes still hit the real message.
+            ctx.channel = move
+            for cached in ("permissions", "bot_permissions"):
+                ctx.__dict__.pop(cached, None)
+            if not await self.bot.ignored_channel_or_guild(ctx):
+                command = command_message.content[len(ctx.prefix) :]
+                await self.send_quietly(
+                    command_message.channel,
+                    self._skip_note(command, f"I ignore commands in {move.mention}."),
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+                return
         if overrides:
             ctx.command = self.handle_overrides(ctx.command, overrides)
         await self.bot.invoke(ctx)
+
+    def find_channel(
+        self, guild: Optional[discord.Guild], raw: str
+    ) -> Optional[Union[discord.abc.GuildChannel, discord.Thread]]:
+        """A channel or thread in ``guild`` by mention, ID, ``#name`` or name."""
+        if guild is None:
+            return None
+        raw = raw.strip()
+        if match := self.CHANNEL_REF_RE.fullmatch(raw):
+            return guild.get_channel_or_thread(int(match.group(1) or match.group(2)))
+        name = raw[1:].strip() if raw.startswith("#") else raw
+        if not name:
+            return None
+        # Channels that take messages win over a category or forum of the same name.
+        pools = (
+            [*guild.text_channels, *guild.voice_channels, *guild.stage_channels, *guild.threads],
+            guild.channels,
+        )
+        for pool in pools:
+            for same in (lambda c: c.name == name, lambda c: c.name.casefold() == name.casefold()):
+                found = discord.utils.find(same, pool)
+                if found is not None:
+                    return found
+        return None
+
+    @staticmethod
+    def can_post(channel: Union[discord.abc.GuildChannel, discord.Thread]) -> bool:
+        if not isinstance(channel, discord.abc.Messageable):
+            return False
+        perms = channel.permissions_for(channel.guild.me)
+        if isinstance(channel, discord.Thread):
+            unlocked = not channel.locked or perms.manage_threads
+            return perms.view_channel and perms.send_messages_in_threads and unlocked
+        return perms.view_channel and perms.send_messages
+
+    @staticmethod
+    def _skip_note(command: str, reason: str) -> str:
+        return f"Skipped {inline(command.strip() or 'an empty command')}: {reason}"
+
+    def _command_channel(
+        self, ctx: commands.Context, command: str, raw: str
+    ) -> Union[discord.abc.Messageable, str, None]:
+        """Where a ``{c(#channel):...}`` command runs, or the note saying why it can't."""
+        if ctx.guild is None:
+            return self._skip_note(command, "commands only move to another channel in a server.")
+        channel = self.find_channel(ctx.guild, raw)
+        if channel is None:
+            return self._skip_note(command, f"I can't find the channel {inline(raw.strip())}.")
+        if channel == ctx.channel:
+            return None
+        if not isinstance(channel, discord.abc.Messageable):
+            return self._skip_note(command, f"{channel.mention} can't hold messages.")
+        if not self.can_post(channel):
+            return self._skip_note(command, f"I can't post in {channel.mention}.")
+        return channel
 
     @classmethod
     def handle_overrides(
@@ -641,14 +728,10 @@ class Processor(MixinMeta):
 
     async def role_or_channel_convert(
         self, ctx: commands.Context, argument: str
-    ) -> Optional[Union[discord.Role, discord.TextChannel]]:
-        objects = await asyncio.gather(
-            self.role_converter.convert(ctx, argument),
-            self.channel_converter.convert(ctx, argument),
-            return_exceptions=True,
-        )
-        objects = [obj for obj in objects if isinstance(obj, (discord.Role, discord.TextChannel))]
-        return objects[0] if objects else None
+    ) -> Optional[Union[discord.Role, discord.abc.GuildChannel, discord.Thread]]:
+        with contextlib.suppress(commands.CommandError):
+            return await self.role_converter.convert(ctx, argument)
+        return self.find_channel(ctx.guild, argument)
 
     async def react_to_list(
         self, ctx: commands.Context, message: discord.Message, args: List[str]

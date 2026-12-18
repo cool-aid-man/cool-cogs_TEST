@@ -339,6 +339,8 @@ class Commands(MixinMeta):
 
         [Tag usage guide](https://cool-cogs.readthedocs.io/en/latest/)
 
+        Wrap the TagScript in a code block or inline code so Discord leaves `:c:` and other `:emoji:` text alone; the wrapper isn't saved.
+
         **Example:**
         `[p]tag add lawsofmotion {embed(title):Newton's Laws of motion}
         {embed(description): According to all known laws of aviation, there is no way a bee should be able to fly.}`
@@ -425,6 +427,7 @@ class Commands(MixinMeta):
 
         The passed tagscript will replace the tag's current tagscript.
         View the [TagScript docs](https://cool-cogs.readthedocs.io/en/latest/) to find information on how to write valid tagscript.
+        Wrap the TagScript in a code block or inline code so Discord leaves `:c:` and other `:emoji:` text alone; the wrapper isn't saved.
 
         **Example:**
         `[p]tag edit rickroll Never gonna give you up!`
