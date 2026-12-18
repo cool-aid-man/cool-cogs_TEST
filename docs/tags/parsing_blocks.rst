@@ -67,9 +67,14 @@ Redirect Block
       tag was used in.
 
 .. warning::
-    A channel written in the tag itself is trusted: ``{redirect(#mod-reports)}``
-    posts there even when the member using the tag can't see #mod-reports. That's
-    how a report tag works, so name only channels you mean any member to reach.
+    A channel written in the tag itself is trusted. That's what makes a report
+    tag work: members who can't see #mod-reports can still reach the mods.
+
+    ::
+
+        {redirect(#mod-reports)}Report from {author(mention)}: {args}
+
+    So name only channels you mean every member who can use the tag to reach.
     A channel the member picks, like ``{redirect({args(1)})}``, is used only if
     they can post there themselves; otherwise the message stays where the tag
     was used.
@@ -123,9 +128,17 @@ Command Block
 
 .. warning::
     A channel written in the tag itself is trusted, and the command runs there
-    even for a member who can't see it. ``{c(#mod-log):ping}`` lets any member
-    who can use the tag post "Pong." in #mod-log, because a command like
-    ``ping`` checks nothing.
+    even for a member who can't see it. That's what lets a report tag hand the
+    mods more than text, like the reported member's ``userinfo`` card:
+
+    ::
+
+        {redirect(#mod-reports)}{c(#mod-reports):userinfo {target(id)}}Report from {author(mention)}: {args}
+
+    The same trust covers any command you write there: ``{c(#mod-reports):ping}``
+    would let every member post "Pong." in #mod-reports. The command's own
+    checks still apply, so a member can't run ``warnings`` there unless they
+    could anyway.
 
     A channel the member picks, like ``{c({args(1)}):ping}``, must be one they
     can post in, or the command is skipped with "you can't post in #channel".
